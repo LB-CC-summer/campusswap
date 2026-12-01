@@ -263,8 +263,42 @@ export interface CurrentUser {
   nickname: string
   avatarUrl: string | null
   campusId: number
+  /** 全称（大学城校区），个人中心与详情页用 */
   campusName: string
   verified: boolean
   role: 'user' | 'admin'
   school: string
 }
+
+/* ------------------------------- 账号 ------------------------------- */
+
+/** 账号 = 学号邮箱（3224xxxxxx@mail2.gdut.edu.cn）或 10 位学号，两种都收 */
+export interface LoginPayload {
+  account: string
+  password: string
+}
+
+export interface RegisterPayload {
+  account: string
+  password: string
+  nickname: string
+  campusId: number
+}
+
+/**
+ * 登录 / 注册的返回。
+ * `token` 为 null 表示后端用 httpOnly Cookie 维持会话（响应里就没有这个字段）。
+ */
+export interface AuthResult {
+  token: string | null
+  user: CurrentUser
+}
+
+/** 账号相关的细分错误码（后端 bizCode），用于把「密码错」和「账号不存在」分开提示 */
+export const AuthBizCode = {
+  ACCOUNT_NOT_FOUND: 'ACCOUNT_NOT_FOUND',
+  PASSWORD_WRONG: 'PASSWORD_WRONG',
+  ACCOUNT_EXISTS: 'ACCOUNT_EXISTS',
+  ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
+  CAMPUS_DISABLED: 'CAMPUS_DISABLED',
+} as const

@@ -27,3 +27,8 @@ setUnauthorizedHandler(() => {
 })
 
 app.mount('#app')
+
+// 刷新页面后恢复登录态（只在本次会话登录过时才请求 /users/me，
+// 游客不会因此收到 401 被弹到登录页）
+const userStore = useUserStore(pinia)
+userStore.restore().catch(() => undefined)

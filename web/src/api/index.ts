@@ -6,22 +6,26 @@
  * 想连真实后端时在 .env.local 写 VITE_USE_MOCK=0。
  */
 import { request, toPaged, ApiError } from './request'
-import { ApiCode } from '@/types/api'
+import { ApiCode, AuthBizCode } from '@/types/api'
 import type {
   AgentReply,
+  AuthResult,
   Campus,
   Category,
   ChatMessage,
   Conversation,
   CurrentUser,
+  LoginPayload,
   Paged,
   ProductDetail,
   ProductListItem,
   ProductQuery,
+  RegisterPayload,
   Trade,
   TradeApplyResult,
 } from '@/types/api'
 import {
+  mockAccounts,
   mockCampuses,
   mockCategories,
   mockConversations,
@@ -68,14 +72,63 @@ export function getCategories(): Promise<Category[]> {
 
 /* ------------------------------- 账号 ------------------------------- */
 
+/**
+ * 登录 / 注册响应归一化。
+ * 后端可能返回 `{token, user}`（Bearer），也可能只返回 user（Cookie 会话），
+ * 这里统一成 `AuthResult`，页面只认一种结构。
+ */
+function normalizeAuth(raw: unknown): AuthResult {
+  const d = (raw ?? {}) as { token?: string; accessToken?: string; user?: CurrentUser }
+  const user = d.user ?? (raw as CurrentUser)
+  const token = d.token ?? d.accessToken ?? null
+  return { token, user }
+}
+
 export function getMe(): Promise<CurrentUser> {
   if (USE_MOCK) return delay(mockMe)
   return request<CurrentUser>({ url: '/users/me', method: 'GET' })
 }
 
-export function login(payload: { account: string; password: string }): Promise<CurrentUser> {
-  if (USE_MOCK) return delay(mockMe)
-  return request<CurrentUser>({ url: '/auth/login', method: 'POST', data: payload })
+/** F01 登录：账号支持学号邮箱或 10 位学号 */
+export function login(payload: LoginPayload): Promise<AuthResult> {
+  if (USE_MOCK) {
+    const account = payload.account.trim().toLowerCase()
+    const hit = mockAccounts.find((a) => a.account.toLowerCase() === account)
+    // 文案统一（不告诉攻击者「账号存在但密码错」），细因放在 bizCode 里给前端区分提示
+    if (!hit)
+      return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '账号或密码错误', AuthBizCode.ACCOUNT_NOT_FOUND))
+    if (hit.password !== payload.password)
+      return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '账号或密码错误', AuthBizCode.PASSWORD_WRONG))
+    return delay({ token: `mock.${Date.now()}`, user: hit.user }, 420)
+  }
+  return request<unknown>({ url: '/auth/login', method: 'POST', data: payload }).then(normalizeAuth)
+}
+
+/** F01 注册：注册即登录，返回与登录一致，页面不用分两套逻辑 */
+export function register(payload: RegisterPayload): Promise<AuthResult> {
+  if (USE_MOCK) {
+    const account = payload.account.trim().toLowerCase()
+    if (mockAccounts.some((a) => a.account.toLowerCase() === account))
+      return Promise.reject(new ApiError(ApiCode.CONFLICT, '该学号邮箱已注册，请直接登录', AuthBizCode.ACCOUNT_EXISTS))
+    const campus = mockCampuses.find((c) => c.id === payload.campusId && c.enabled)
+    if (!campus)
+      return Promise.reject(new ApiError(ApiCode.UNPROCESSABLE, '所选校区不可用，请刷新后重选', AuthBizCode.CAMPUS_DISABLED))
+
+    const user: CurrentUser = {
+      id: mockAccounts.length + 1,
+      nickname: payload.nickname.trim(),
+      avatarUrl: null,
+      campusId: campus.id,
+      campusName: campus.name,
+      // 邮箱域名是校内域名，视为已认证；真实环境由后端发认证邮件
+      verified: /@(mail2\.)?gdut\.edu\.cn$/i.test(account),
+      role: 'user',
+      school: '广东工业大学',
+    }
+    mockAccounts.push({ account, password: payload.password, user })
+    return delay({ token: `mock.${Date.now()}`, user }, 520)
+  }
+  return request<unknown>({ url: '/auth/register', method: 'POST', data: payload }).then(normalizeAuth)
 }
 
 export function logout(): Promise<void> {

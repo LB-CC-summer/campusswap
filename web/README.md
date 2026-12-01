@@ -40,6 +40,7 @@ web/
 │  │  └─ base.css          reset + 通用类（.btn/.card/.tag/.page）+ 工程常量
 │  ├─ types/api.ts         接口契约类型（与 docs/03 对齐）
 │  ├─ utils/status.ts      状态枚举 → 中文/样式类 的唯一映射
+│  ├─ utils/token.ts       登录令牌存取（sessionStorage）+ 会话标记
 │  └─ views/               页面（见下表）
 ├─ .env.development        开发：VITE_USE_MOCK=1
 ├─ .env.production         生产：VITE_USE_MOCK=0
@@ -98,6 +99,13 @@ VITE_API_BASE=/api
 ```
 
 后端端口以《核心接口设计说明书》为准：`uvicorn --port 8080`，`vite.config.ts` 已把 `/api` 代理过去。
+
+**Mock 演示账号**（`VITE_USE_MOCK=1` 时有效）：学号 `3224004307`、密码 `gdut2026`。
+Mock 里的注册只写内存，刷新页面即失效；用来演示「注册成功 / 密码错误 / 账号未注册」三种态。
+
+**鉴权两种都兼容**：后端若返回 `{token, user}`，令牌存 `sessionStorage` 并自动加 `Authorization: Bearer`；
+若改用 httpOnly Cookie（响应里没有 token），则走浏览器自动携带，前端不存任何令牌。
+定稿后删掉没用的那一半（`api/request.ts` 与 `utils/token.ts` 里都有注释标明）。
 
 ## 六、环境变量
 

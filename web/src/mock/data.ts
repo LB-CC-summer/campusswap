@@ -258,6 +258,30 @@ export const mockMe: CurrentUser = {
   school: '广东工业大学',
 }
 
+/**
+ * Mock 账号表（仅开发环境使用，生产构建走真实接口）。
+ * 预置一个已认证账号，方便演示「登录成功 / 密码错误 / 账号不存在」三种态；
+ * 注册成功会追加到本数组，刷新页面后回到初始状态（Mock 不落盘）。
+ */
+export interface MockAccount {
+  account: string
+  password: string
+  user: CurrentUser
+}
+
+export const mockAccounts: MockAccount[] = [
+  {
+    account: '3224004307',
+    password: 'gdut2026',
+    user: mockMe,
+  },
+  {
+    account: '3224004307@mail2.gdut.edu.cn',
+    password: 'gdut2026',
+    user: mockMe,
+  },
+]
+
 export const mockConversations: Conversation[] = [
   {
     id: 501,

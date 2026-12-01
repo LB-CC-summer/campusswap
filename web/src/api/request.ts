@@ -9,6 +9,7 @@
 import axios, { type AxiosRequestConfig, type AxiosError } from 'axios'
 import { ApiCode, type ApiResp, type Paged } from '@/types/api'
 import { ApiError } from './error'
+import { getToken } from '@/utils/token'
 
 /** 兼容旧引用路径：页面从 '@/api/request' 导入 ApiError 仍然可用 */
 export { ApiError } from './error'
@@ -28,9 +29,16 @@ const UPSTREAM_CODES = new Set([502, 503, 504])
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE ?? '/api',
   timeout: 8000,
-  // 当前按 Cookie 鉴权；若团队最终采用 `Authorization: Bearer`，
-  // 在这里换成读取 token 并塞进 headers 即可，页面无需改动。
+  // Cookie 与 Bearer 同时兼容：后端若用 httpOnly Cookie，这行负责带上；
+  // 若用 Bearer JWT，下面的请求拦截器补 Authorization 头。
+  // 定稿后删掉没用的那半边（见 utils/token.ts 的说明）。
   withCredentials: true,
+})
+
+http.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
 })
 
 http.interceptors.response.use(

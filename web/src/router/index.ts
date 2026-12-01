@@ -91,6 +91,10 @@ router.beforeEach(async (to) => {
   const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
   document.title = pageTitle ? `${pageTitle} · 校易集` : '校易集 CampusSwap'
 
+  // 刷新页面后 store 是空的；需要登录的页面先尝试恢复会话，
+  // 否则带着有效 Cookie 刷新 /publish 会被误判成游客踢回登录页。
+  if (to.meta.requiresAuth) await user.restore()
+
   if (to.meta.requiresAuth && !user.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
