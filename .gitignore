@@ -30,3 +30,10 @@ Thumbs.db
 !.env.development
 !.env.production
 !.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+server/uploads/
