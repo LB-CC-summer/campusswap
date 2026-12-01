@@ -10,6 +10,8 @@ docs/alpha/
 ├── README.md            本文件：留什么、怎么留、存哪
 ├── burndown.csv         燃尽数据，每天一行
 ├── vlog/raw/MMDD/       每日协作留痕（15 秒录屏或截图）
+├── ui-copy.md           页面与四态文案（胡俐伶）
+├── ui-review.md         UI 逐页走查问题清单（胡俐伶）
 ├── smoke.md             冒烟用例表（廖炳程）
 └── perf.md              压测记录（廖炳程）
 ```
