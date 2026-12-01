@@ -1,3 +1,4 @@
+import traceback
 import uuid
 
 from fastapi import FastAPI, Request
@@ -8,12 +9,12 @@ from core.response import BizError
 
 # 错误码登记：HTTP 码 -> 可选 bizCode 集合，口径取自《03-核心接口设计说明书》2.3 节
 ERROR_REGISTRY: dict[int, list[str]] = {
-    400: ["INVALID_PARAM"],
+    400: ["INVALID_PARAM", "CAMPUS_DISABLED"],
     401: ["UNAUTHORIZED"],
-    403: ["NO_PERMISSION", "NOT_PARTICIPANT", "CANNOT_BUY_OWN"],
+    403: ["NO_PERMISSION", "NOT_PARTICIPANT", "CANNOT_BUY_OWN", "ACCOUNT_DISABLED"],
     404: ["PRODUCT_NOT_FOUND", "TRADE_NOT_FOUND", "CONVERSATION_NOT_FOUND"],
     409: ["PRODUCT_LOCKED", "ORDER_DUPLICATED", "TRADE_STATUS_CONFLICT",
-          "EXCHANGE_ALREADY_ACTIVE", "GRANT_ALREADY_ACTIVE"],
+          "EXCHANGE_ALREADY_ACTIVE", "GRANT_ALREADY_ACTIVE", "ACCOUNT_EXISTS"],
     429: ["RATE_LIMITED"],
     500: ["SERVER_ERROR"],
     502: ["UPSTREAM_ERROR"],
@@ -64,6 +65,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception):
+        traceback.print_exc()
         return JSONResponse(
             status_code=500,
             content=_body(500, "服务端异常", "SERVER_ERROR", getattr(request.state, "trace_id", None)),
