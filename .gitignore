@@ -25,3 +25,8 @@ Thumbs.db
 # 文档构建中间产物
 .preview/
 *.docx
+
+# web/ 的默认环境配置：不含密钥，必须入库（Vite 靠它决定是否走 Mock）
+!.env.development
+!.env.production
+!.env.example

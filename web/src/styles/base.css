@@ -1,0 +1,217 @@
+/* =============================================================================
+ * 全局基础样式
+ * -----------------------------------------------------------------------------
+ * 分工：tokens.css 归设计（胡俐伶），本文件归前端。
+ *      本文件只做两件事：① reset 与通用类；② 工程层常量。
+ *      **不要再往这里加设计取值**，颜色字号圆角一律引用 tokens.css 的变量。
+ * ========================================================================== */
+
+@import './tokens.css';
+
+/* ---------- 工程层常量（不是设计令牌，是骨架尺寸） ---------- */
+:root {
+  --header-h: 48px;          /* 顶部导航高度 */
+  --tabbar-h: 52px;          /* 底部 tab 高度 */
+  --layout-max-width: 480px; /* 窄屏单列上限：桌面居中显示，不做多列 */
+}
+
+/* ---------- reset ---------- */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  line-height: var(--leading-normal);
+  color: var(--color-text-1);
+  background: var(--color-bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* 价格：统一用数字字体 + 价格色，避免各页面各写一套 */
+.price {
+  font-family: var(--font-family-number);
+  color: var(--color-price);
+  font-weight: var(--font-weight-bold);
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  height: 40px;
+  padding: 0 var(--space-18);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  background: var(--color-surface);
+  color: var(--color-text-1);
+}
+
+.btn--primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.btn--primary:hover {
+  background: var(--color-primary-pressed);
+}
+
+.btn--primary:active {
+  background: var(--color-primary-pressed);
+}
+
+.btn--ghost {
+  border-color: var(--color-border);
+}
+
+.btn--ghost:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- 卡片 ---------- */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* ---------- 状态标签（浅底 + 深字，与 F10 五态一致） ---------- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-2);
+  white-space: nowrap;
+}
+
+.tag--sale {
+  background: var(--color-sale-bg);
+  color: var(--color-sale-fg);
+}
+
+.tag--booking {
+  background: var(--color-booking-bg);
+  color: var(--color-booking-fg);
+}
+
+.tag--sold {
+  background: var(--color-sold-bg);
+  color: var(--color-sold-fg);
+}
+
+.tag--off {
+  background: var(--color-off-bg);
+  color: var(--color-off-fg);
+  text-decoration: line-through;
+}
+
+.tag--danger {
+  background: var(--color-warning-bg);
+  color: var(--color-danger);
+}
+
+/* ---------- 页面容器（窄屏单列） ---------- */
+.page {
+  padding: var(--padding-page);
+  padding-bottom: calc(var(--tabbar-h) + var(--space-20));
+}
+
+.muted {
+  color: var(--color-text-3);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* =============================================================================
+ * 迁移垫片（COMPAT）
+ * -----------------------------------------------------------------------------
+ * 第二轮作业的页面写的是旧变量名（--brand-600 等），此处映射到新令牌，
+ * 保证替换 tokens.css 后这些页面不崩。
+ * 4 个页面（F01/F02/F05/F06）按新令牌重写完成后，整段删除。
+ * ========================================================================== */
+:root {
+  --brand-50: var(--color-primary-weak);
+  --brand-100: var(--color-primary-weak);
+  --brand-500: var(--color-primary);
+  --brand-600: var(--color-primary);
+  --brand-700: var(--color-primary);
+
+  --text-1: var(--color-text-1);
+  --text-2: var(--color-text-2);
+  --text-3: var(--color-text-3);
+
+  --line: var(--color-border);
+  --line-strong: var(--color-border);
+
+  --bg-page: var(--color-bg-page);
+  --bg-card: var(--color-surface);
+  --bg-subtle: var(--color-surface-subtle);
+
+  --danger: var(--color-danger);
+  --danger-bg: var(--color-warning-bg);
+  --warn: var(--color-warning-fg);
+  --warn-bg: var(--color-warning-bg);
+  --info: var(--color-primary);
+  --info-bg: var(--color-primary-weak);
+}
+
+/* 旧类名同样保留一层映射，随垫片一起删 */
+.tag--brand {
+  background: var(--color-sale-bg);
+  color: var(--color-sale-fg);
+}
+
+.tag--warn {
+  background: var(--color-booking-bg);
+  color: var(--color-booking-fg);
+}
