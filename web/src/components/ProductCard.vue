@@ -70,7 +70,9 @@ const priceText = computed(() => {
   >
     <router-link :to="{ name: 'product-detail', params: { id: product.id } }" class="pcard__media">
       <img :src="product.coverUrl ?? PLACEHOLDER" :alt="product.title" loading="lazy" />
-      <span class="pcard__status tag" :class="status.cls">{{ status.text }}</span>
+      <span v-if="product.status !== 'on_sale'" class="pcard__status tag" :class="status.cls">
+        {{ status.text }}
+      </span>
     </router-link>
 
     <div class="pcard__body">
@@ -83,6 +85,8 @@ const priceText = computed(() => {
       <!-- 校区 + 履约方式：AC-18 要求卡片能看出是否可邮寄 -->
       <p class="pcard__meta">
         <span>{{ product.campusShortName }}</span>
+        <span class="dot">·</span>
+        <span>{{ status.text }}</span>
         <span class="dot">·</span>
         <span>{{ product.supportMail ? '可邮寄' : '仅面交' }}</span>
       </p>
@@ -165,6 +169,8 @@ const priceText = computed(() => {
   padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
+  /* 撑满卡片剩余高度，配合 .pcard__actions 的 margin-top:auto 做底部对齐 */
+  flex: 1;
   gap: 4px;
 }
 
@@ -192,6 +198,9 @@ const priceText = computed(() => {
   color: var(--color-text-3);
   display: flex;
   gap: 2px;
+  /* 稿子上限 10 字：校区短名 + 状态 + 履约，超长省略而不是换行 */
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .pcard__tags {
@@ -205,7 +214,9 @@ const priceText = computed(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 6px;
+  /* 标签行数不同会让同排卡片高度参差，让操作区吸底，按钮就能对齐 */
+  margin-top: auto;
+  padding-top: 6px;
   font-size: 12px;
 }
 

@@ -5,7 +5,6 @@ import { ElMessage } from 'element-plus'
 import StateBlock from '@/components/StateBlock.vue'
 import {
   addFavorite,
-  applyTrade as applyTradeApi,
   createConversation,
   createReport,
   getProduct,
@@ -57,10 +56,10 @@ const STATUS_VIEW: Record<ProductStatus, { cls: string; tip: string }> = {
 
 const statusView = computed(() => STATUS_VIEW[product.value?.status ?? 'on_sale'])
 
-/** 主按钮文案随状态变化，别让已售出的商品还摆着「申请交易」 */
+/** 主按钮文案随状态变化：只有「在售」可点，其余状态一律置灰并说明原因 */
 const primaryAction = computed(() => {
   const p = product.value
-  if (!p) return { text: '申请交易', disabled: true }
+  if (!p) return { text: '立即购买', disabled: true }
   if (isOwner.value) {
     return p.status === 'draft'
       ? { text: '草稿未发布', disabled: true }
@@ -68,7 +67,7 @@ const primaryAction = computed(() => {
   }
   switch (p.status) {
     case 'on_sale':
-      return { text: '申请交易', disabled: false }
+      return { text: '立即购买', disabled: false }
     case 'reserved':
       return { text: '已被他人预订', disabled: true }
     case 'sold':
@@ -207,31 +206,16 @@ async function consult() {
   }
 }
 
-/* ------------------------------- 申请交易 ----------------------------- */
+/* ------------------------------- 立即购买 ----------------------------- */
 
 /**
- * 先到先得：成功即 confirmed、商品转 reserved。
- * 409 靠 bizCode 区分：PRODUCT_LOCKED（被别人抢）/ ORDER_DUPLICATED（自己重复提交）。
+ * 本期不做交易闭环（D-05）：按钮保留「立即购买」，点击只弹轻提示。
+ * 不跳转、不打开下单流程、不置灰、不改文案——这是和 UI、PM 对齐过的口径。
+ * 交易接口仍然保留在 api 层，等 beta 阶段接回来即可。
  */
-async function applyTrade() {
-  const p = product.value
-  if (!p) return
-  if (!user.isLoggedIn) return goLogin()
+function buy() {
   if (primaryAction.value.disabled) return
-
-  try {
-    await applyTradeApi(p.id)
-    ElMessage.success('申请成功，商品已为你锁定')
-    // 锁定后要立刻刷新，让状态变成「已预订」、按钮置灰（AC-11）
-    await load()
-  } catch (e) {
-    if (e instanceof ApiError && e.isConflict) {
-      ElMessage.warning(e.bizCode === 'ORDER_DUPLICATED' ? '你已申请过该商品' : '手慢了，该商品已被预订')
-      await load()
-      return
-    }
-    ElMessage.error(e instanceof Error ? e.message : '申请失败')
-  }
+  ElMessage.info('交易功能将在 beta 阶段开放')
 }
 
 function toggleCompare() {
@@ -428,7 +412,7 @@ async function submitReport() {
           class="btn btn--primary bar__primary"
           type="button"
           :disabled="primaryAction.disabled"
-          @click="applyTrade"
+          @click="buy"
         >
           {{ primaryAction.text }}
         </button>

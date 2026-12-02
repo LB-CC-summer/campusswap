@@ -27,6 +27,10 @@ defineEmits<{ (e: 'retry'): void }>()
     <p class="block__title">{{ title || '加载失败' }}</p>
     <p class="block__desc">{{ desc || '请检查网络后重试，你的筛选条件不会丢失。' }}</p>
     <button class="btn btn--ghost" type="button" @click="$emit('retry')">重试</button>
+    <!-- 失败态也可带次级出口（如「修改筛选条件」），由调用方决定给不给 -->
+    <div v-if="$slots.actions" class="block__actions">
+      <slot name="actions" />
+    </div>
   </div>
 
   <!-- 能力降级：与失败区分开，语气中性，且必须给出替代路径 -->

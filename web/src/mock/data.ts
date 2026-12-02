@@ -7,6 +7,7 @@
  */
 import type {
   AgentCard,
+  AgentCondition,
   AgentReply,
   Campus,
   Category,
@@ -69,7 +70,7 @@ export const mockProducts: ProductDetail[] = [
     publishedAt: '2026-11-15T20:31:00+08:00',
     viewCount: 37,
     seller: seller(88, '小林同学'),
-    description: '支持 HDMI，宿舍编程和上网课都够用。附底座及电源线，支持校内面交。',
+    description: '支持 HDMI，宿舍编程和上网课都够用。附底座及电源线，仅面交。',
     deliveryModes: ['meetup'],
     campus: campusOf(1),
     category: { id: 11, name: '显示器' },
@@ -185,7 +186,7 @@ export const mockProducts: ProductDetail[] = [
     publishedAt: '2026-11-11T18:40:00+08:00',
     viewCount: 8,
     seller: seller(92, '老赖', false),
-    description: '骑了一年，刹车灵敏，送车锁。龙洞校区自取。',
+    description: '骑了一年，刹车灵敏，送车锁。仅面交。',
     deliveryModes: ['meetup'],
     campus: campusOf(3),
     category: { id: 41, name: '器材' },
@@ -243,7 +244,7 @@ export const mockProducts: ProductDetail[] = [
     publishedAt: '2026-11-19T19:00:00+08:00',
     viewCount: 6,
     seller: { id: 1, nickname: '阿青同学', verified: true, avatarUrl: img('阿青', 80, 80) },
-    description: '床上学习用，桌面有轻微使用痕迹，大学城自取。',
+    description: '床上学习用，桌面有轻微使用痕迹，仅面交。',
     deliveryModes: ['meetup'],
     campus: campusOf(1),
     category: { id: 41, name: '器材' },
@@ -443,11 +444,48 @@ export const mockTrades: Trade[] = [
 
 /** 找物回复：4 个条件 + 真实卡片，其中一张标注缺失接口（AC-03 / AC-06） */
 export const mockAgentReply = (text: string): AgentReply => {
-  const maxPrice = Number(/(\d{2,4})\s*元/.exec(text)?.[1] ?? 300)
-  const cards: AgentCard[] = mockProducts
-    .filter((p) => p.categoryId === 11 && p.status === 'on_sale')
-    .slice(0, 3)
-    .map((p) => ({
+  const q = text.trim()
+
+  /*
+   * 真实环境里条件由模型抽取，这里用规则模拟，目的是让 Mock 的行为可预期：
+   * 说什么就返回什么，演示时不会出现「问台灯却返回显示器」这种穿帮。
+   */
+  const keywordRules: Array<[RegExp, string]> = [
+    [/显示器|屏幕|monitor/i, '显示器'],
+    [/键盘|鼠标/, '键盘'],
+    [/教材|课本|书/, '教材'],
+    [/台灯|灯/, '台灯'],
+    [/自行车|单车/, '自行车'],
+    [/桌板|桌子|小桌/, '桌板'],
+  ]
+  const keywordHit = keywordRules.find(([re]) => re.test(q))
+  const keyword = keywordHit?.[1] ?? null
+  const priceHit = /(\d{2,5})\s*(?:元|块|以内|以下)/.exec(q)
+  const priceMax = priceHit ? Number(priceHit[1]) : null
+  const campusHit = mockCampuses.find((c) => q.includes(c.shortName) || q.includes(c.name)) ?? null
+  const purpose = /写代码|编程/.test(q)
+    ? '编程'
+    : /考研|复习/.test(q)
+      ? '考研'
+      : /游戏/.test(q)
+        ? '游戏'
+        : null
+
+  // 一个条件都没识别出来 = 没听懂，走关键词降级（AC-13 要演示的就是这种情形）
+  const degraded = !keyword && priceMax === null && !campusHit && !purpose
+
+  let rows = mockProducts.filter((p) => p.status === 'on_sale' || p.status === 'reserved')
+  if (keyword) rows = rows.filter((p) => p.title.includes(keyword))
+  if (priceMax !== null) rows = rows.filter((p) => Number(p.price) <= priceMax)
+  if (campusHit) rows = rows.filter((p) => p.campusId === campusHit.id)
+
+  const cards: AgentCard[] = rows.map((p) => {
+    const matchedTags: string[] = []
+    if (priceMax !== null && Number(p.price) <= priceMax) matchedTags.push(`${priceMax}元以内`)
+    matchedTags.push(p.campusShortName)
+    // 「在售」已经由角标表达，标签只标异常状态，减少窄屏换行
+    if (p.status === 'reserved') matchedTags.push('已被预订')
+    return {
       productId: p.id,
       title: p.title,
       price: p.price,
@@ -457,32 +495,49 @@ export const mockAgentReply = (text: string): AgentReply => {
       campusShortName: p.campusShortName,
       supportMail: p.supportMail,
       status: p.status,
-      matchedTags: [`${maxPrice}元以内`, p.campusShortName],
-      missingFields: p.missingFields,
-      explanation: `${p.title} 价格 ${p.price} 元在你的预算内，且同在${p.campusShortName}${
-        p.missingFields.length ? `；但未填${p.missingFields.join('、')}，建议先问清` : ''
-      }。`,
-    }))
+      matchedTags,
+      missingFields: p.missingFields ?? [],
+      explanation:
+        `${p.title} ${p.price} 元，${p.campusShortName}${p.supportMail ? '，可邮寄' : '，仅面交'}` +
+        (p.missingFields?.length ? `；没填${p.missingFields.join('、')}，建议先问清` : ''),
+    }
+  })
+
+  const conditions: AgentCondition[] = []
+  if (keyword) conditions.push({ key: 'category', label: keyword, value: keyword })
+  if (priceMax !== null) conditions.push({ key: 'priceMax', label: `预算≤${priceMax}元`, value: String(priceMax) })
+  if (campusHit) conditions.push({ key: 'campus', label: campusHit.name, value: String(campusHit.id) })
+  if (purpose) conditions.push({ key: 'purpose', label: `用途：${purpose}`, value: purpose })
+
+  const lackInfoCount = cards.filter((c) => c.missingFields.length > 0).length
+  const reservedCount = cards.filter((c) => c.status === 'reserved').length
+  let reply: string
+  if (degraded) {
+    reply = '没太听懂具体想要什么，先把最近在售的商品都列出来，你再说细一点我就能筛了。'
+  } else if (cards.length === 0) {
+    reply = `没有同时满足${conditions.map((c) => c.label).join('、')}的商品。要不要放宽预算，或者不限校区看看？`
+  } else {
+    const parts = [`找到 ${cards.length} 件${keyword ?? '商品'}。`]
+    if (reservedCount) parts.push(`其中 ${reservedCount} 件已被预订，可以先联系卖家排队。`)
+    if (lackInfoCount) parts.push(`另有 ${lackInfoCount} 件没填关键信息，买之前先问清。`)
+    if (!reservedCount && !lackInfoCount) parts.push('条件都符合，可以直接联系卖家。')
+    reply = parts.join('')
+  }
 
   return {
     sessionId: '6f1c2a7e9b3d4c5f8a7e6d5c4b3a2910',
-    reply: '找到了 2 件符合预算和校区的显示器。有一台没填接口类型，买之前要确认能否直连。',
-    conditions: [
-      { key: 'category', label: '显示器', value: '11' },
-      { key: 'priceMax', label: `预算≤${maxPrice}元`, value: String(maxPrice) },
-      { key: 'campus', label: '大学城校区', value: '1' },
-      { key: 'purpose', label: '用途：编程', value: '编程' },
-    ],
+    reply,
+    conditions,
     rawConditions: {
-      campusId: 1,
-      campusName: '大学城校区',
-      categoryId: 11,
-      priceMax: maxPrice,
-      keyword: '显示器',
-      purpose: '编程',
+      campusId: campusHit?.id ?? null,
+      campusName: campusHit?.name ?? null,
+      categoryId: null,
+      priceMax,
+      keyword,
+      purpose,
     },
     cards,
-    missingFields: ['接口'],
-    degraded: false,
+    missingFields: cards.flatMap((c) => c.missingFields).filter((v, i, a) => a.indexOf(v) === i),
+    degraded,
   }
 }

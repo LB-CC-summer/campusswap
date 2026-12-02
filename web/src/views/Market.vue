@@ -202,7 +202,7 @@ onBeforeUnmount(() => io?.disconnect())
         v-model="keywordInput"
         class="searchbar__input"
         type="search"
-        placeholder="搜闲置：显示器、教材、台灯…"
+        placeholder="搜索你需要的闲置"
         aria-label="搜索商品"
         @keyup.enter="search"
       />
@@ -211,8 +211,8 @@ onBeforeUnmount(() => io?.disconnect())
 
     <router-link :to="{ name: 'agent' }" class="agent-entry">
       <div>
-        <p class="agent-entry__title">不想翻？说说你要什么</p>
-        <p class="agent-entry__desc">用途 + 预算 + 校区，智能找物帮你挑在售的</p>
+        <p class="agent-entry__title">不想翻？试试智能找物</p>
+        <p class="agent-entry__desc">说说用途、预算和校区，帮你找真实闲置</p>
       </div>
       <span class="agent-entry__arrow">↗</span>
     </router-link>
@@ -312,20 +312,32 @@ onBeforeUnmount(() => io?.disconnect())
 
     <StateBlock v-if="state === 'loading'" state="loading" :rows="3" />
 
-    <StateBlock v-else-if="state === 'error'" state="error" :desc="errorMsg" @retry="load(true)" />
+    <StateBlock
+      v-else-if="state === 'error'"
+      state="error"
+      title="内容没能加载出来"
+      desc="网络似乎不太稳定，重试即可，筛选条件不会丢。"
+      @retry="load(true)"
+    >
+      <template #actions>
+        <button class="btn btn--ghost" type="button" @click="clearAll">修改筛选条件</button>
+      </template>
+    </StateBlock>
 
     <StateBlock
       v-else-if="!items.length"
       state="empty"
-      :title="activeCount ? '这个条件下没有在售商品' : '集市里还没有商品'"
-      desc="条件收紧的时候最容易空。放宽一条，或者让智能助手按用途帮你找。"
+      title="没有符合条件的商品"
+      desc="没有符合全部条件的商品，可调整筛选后再找。"
     >
       <template #actions>
-        <button v-if="activeCount" class="btn btn--ghost" type="button" @click="clearAll">清空筛选</button>
+        <button class="btn btn--primary" type="button" @click="clearAll">重置全部筛选</button>
         <button v-if="filter.campusId" class="btn btn--ghost" type="button" @click="filter.campusId = null">
-          不限校区
+          切换校区筛选
         </button>
-        <router-link class="btn btn--primary" :to="{ name: 'agent' }">让智能助手帮我找</router-link>
+        <button v-if="filter.supportMail" class="btn btn--ghost" type="button" @click="filter.supportMail = false">
+          关闭「可邮寄」筛选
+        </button>
       </template>
     </StateBlock>
 
@@ -342,11 +354,21 @@ onBeforeUnmount(() => io?.disconnect())
         </button>
         <span v-else class="muted">没有更多了</span>
       </div>
+
+      <!-- 未限校区时提示跨校规则，避免用户以为看到的是全校商品 -->
+      <p v-if="!hasMore && !filter.campusId" class="foot-hint">已展示全部校区 · 跨校交易请先切换校区</p>
     </template>
   </div>
 </template>
 
 <style scoped>
+.foot-hint {
+  margin: var(--space-10) 0 0;
+  text-align: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-4);
+}
+
 .searchbar {
   display: flex;
   gap: var(--space-8);

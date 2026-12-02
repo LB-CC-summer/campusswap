@@ -145,7 +145,7 @@ async function submit() {
         <span class="field__label">履约方式</span>
         <label class="check">
           <input v-model="form.supportMail" type="checkbox" :disabled="mailLocked" />
-          <span>支持邮寄（加价或运费另议）</span>
+          <span>可邮寄（运费另议）</span>
         </label>
         <p v-if="mailLocked" class="field__hint">
           {{ currentCampus?.name }}属跨市校区，只能邮寄，已自动勾选。
