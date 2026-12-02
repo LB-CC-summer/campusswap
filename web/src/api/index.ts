@@ -228,8 +228,49 @@ export function createReport(payload: ReportPayload): Promise<void> {
   return request<void>({ url: '/reports', method: 'POST', data: payload })
 }
 
+/**
+ * 确认发布。
+ * Mock 会**真的追加一条商品**并返回新 id——否则发布页跳详情会落到别人的商品上，
+ * 演示时一眼穿帮（之前就是直接返回 mockProducts[0] 的 1024）。
+ */
 export function createProduct(payload: Partial<ProductDetail>): Promise<ProductDetail> {
-  if (USE_MOCK) return delay({ ...mockProducts[0], ...payload } as ProductDetail)
+  if (USE_MOCK) {
+    const campus = mockCampuses.find((c) => c.id === payload.campusId) ?? mockCampuses[0]
+    const category = mockCategories.find((c) => c.id === payload.categoryId) ?? mockCategories[0]
+    const now = new Date().toISOString()
+    const modes: ProductDetail['deliveryModes'] = payload.supportMail ? ['meetup', 'mail'] : ['meetup']
+    const created: ProductDetail = {
+      id: Math.max(0, ...mockProducts.map((p) => p.id)) + 1,
+      title: payload.title ?? '未命名商品',
+      price: Number(payload.price ?? 0),
+      coverUrl: null,
+      status: 'on_sale',
+      campusId: campus.id,
+      campusName: campus.name,
+      campusShortName: campus.shortName,
+      categoryId: category.id,
+      categoryName: category.name,
+      supportMail: !!payload.supportMail,
+      publishedAt: now,
+      viewCount: 0,
+      // Mock 里当前登录用户固定是阿青同学（userId=1）
+      seller: { id: 1, nickname: '阿青同学', verified: true, avatarUrl: null },
+      description: payload.description ?? null,
+      deliveryModes: modes,
+      campus,
+      category: { id: category.id, name: category.name },
+      attributes: {},
+      missingFields: ['成色'],
+      images: [],
+      isFavorited: false,
+      isOwner: true,
+      canContact: false,
+      createdAt: now,
+      updatedAt: now,
+    }
+    mockProducts.unshift(created)
+    return delay(created, 380)
+  }
   return request<ProductDetail>({ url: '/products', method: 'POST', data: payload })
 }
 
@@ -330,9 +371,33 @@ export function getTrades(role: 'buyer' | 'seller'): Promise<Paged<Trade>> {
  * 申请交易：v1.6 为「先到先得」，成功即返回 status=confirmed、productStatus=reserved。
  * 被抢 409 PRODUCT_LOCKED；自己重复提交 409 ORDER_DUPLICATED（AC-10）。
  */
+/** Mock 已申请记录：同一商品再点就是「重复提交」，换一件才能成功 */
+const mockApplied = new Set<number>()
+
 export function applyTrade(productId: number): Promise<TradeApplyResult> {
   if (USE_MOCK) {
-    return Promise.reject(new ApiError(ApiCode.CONFLICT, '手慢了，该商品已被预订', 'PRODUCT_LOCKED'))
+    const p = mockProducts.find((x) => x.id === productId)
+    if (!p) return Promise.reject(new ApiError(ApiCode.NOT_FOUND, '商品不存在或已下架'))
+    // 先到先得：已被别人锁定 / 已售出 / 已下架 → 409，与后端 PRODUCT_LOCKED 同一套话术
+    if (p.status !== 'on_sale') {
+      return Promise.reject(new ApiError(ApiCode.CONFLICT, '手慢了，该商品已被预订', 'PRODUCT_LOCKED'))
+    }
+    if (mockApplied.has(productId)) {
+      return Promise.reject(new ApiError(ApiCode.CONFLICT, '你已申请过该商品', 'ORDER_DUPLICATED'))
+    }
+
+    mockApplied.add(productId)
+    p.status = 'reserved' // 申请即锁定，详情页刷新后变「已预订」
+    return delay<TradeApplyResult>(
+      {
+        tradeId: 9000 + mockApplied.size,
+        productId,
+        status: 'confirmed',
+        productStatus: 'reserved',
+        confirmedAt: new Date().toISOString(),
+      },
+      420,
+    )
   }
   return request<TradeApplyResult>({ url: '/trade/apply', method: 'POST', data: { productId } })
 }
