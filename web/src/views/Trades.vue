@@ -97,7 +97,7 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
       <li v-for="t in shown" :key="t.id" class="tcard card">
         <p class="tcard__head">
           <span class="muted">{{ t.tradeNo }}</span>
-          <span class="tag" :class="t.status === 'completed' ? '' : 'tag--brand'">{{ statusText[t.status] }}</span>
+          <span class="tag" :class="t.status === 'completed' ? '' : 'tag--sale'">{{ statusText[t.status] }}</span>
         </p>
         <div class="tcard__body">
           <img class="tcard__img" :src="t.product.coverUrl ?? ''" :alt="t.product.title" />
@@ -107,7 +107,7 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
             <p class="tcard__meta muted">{{ t.product.campusName }}</p>
             <p class="tcard__meta muted">
               {{ isBuyerOf(t) ? '卖家' : '买家' }}：{{ isBuyerOf(t) ? t.seller.nickname : t.buyer.nickname }}
-              <span v-if="(isBuyerOf(t) ? t.seller.verified : t.buyer.verified)" class="tag tag--brand">已认证</span>
+              <span v-if="(isBuyerOf(t) ? t.seller.verified : t.buyer.verified)" class="tag tag--sale">已认证</span>
             </p>
           </div>
         </div>
@@ -144,7 +144,7 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
   gap: 4px;
   padding: 3px;
   border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
   max-width: 320px;
 }
 
@@ -153,13 +153,13 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--text-2);
+  color: var(--color-text-2);
   font-size: 13px;
   cursor: pointer;
 }
 
 .tabs button.is-active {
-  background: var(--brand-600);
+  background: var(--color-primary);
   color: #fff;
 }
 
@@ -174,17 +174,17 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
   height: 26px;
   padding: 0 10px;
   border-radius: 13px;
-  border: 1px solid var(--line);
-  background: var(--bg-subtle);
-  color: var(--text-2);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-2);
   font-size: 12px;
   cursor: pointer;
 }
 
 .chip.is-active {
-  background: var(--brand-50);
-  border-color: var(--brand-100);
-  color: var(--brand-700);
+  background: var(--color-primary-weak);
+  border-color: var(--color-primary-weak);
+  color: var(--color-primary);
 }
 
 .list {
@@ -227,7 +227,7 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
 
 .tcard__price {
   margin: 2px 0;
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 15px;
 }
 
@@ -243,8 +243,8 @@ const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
   margin: 10px 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: var(--brand-50);
-  color: var(--brand-700);
+  background: var(--color-primary-weak);
+  color: var(--color-primary);
   font-size: 12px;
 }
 

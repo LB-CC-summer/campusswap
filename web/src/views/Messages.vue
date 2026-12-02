@@ -56,7 +56,7 @@ function timeText(iso: string) {
           <div class="row__main">
             <p class="row__head">
               <span class="row__name">{{ c.peer.nickname }}</span>
-              <span v-if="c.peer.verified" class="tag tag--brand">已认证</span>
+              <span v-if="c.peer.verified" class="tag tag--sale">已认证</span>
               <span class="row__time">{{ c.lastMessage ? timeText(c.lastMessage.createdAt) : '' }}</span>
             </p>
             <p class="row__last">{{ c.lastMessage?.content ?? '还没有消息' }}</p>
@@ -125,13 +125,13 @@ function timeText(iso: string) {
 .row__time {
   margin-left: auto;
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .row__last {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,7 +143,7 @@ function timeText(iso: string) {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--danger);
+  background: var(--color-danger);
   color: #fff;
   font-size: 11px;
   display: grid;
@@ -164,6 +164,6 @@ function timeText(iso: string) {
 .notice__desc {
   margin: 2px 0 10px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 </style>

@@ -92,7 +92,7 @@ function block() {
     <template v-else-if="conv">
       <header class="chead">
         <span class="chead__name">{{ conv.peer.nickname }}</span>
-        <span v-if="conv.peer.verified" class="tag tag--brand">已认证</span>
+        <span v-if="conv.peer.verified" class="tag tag--sale">已认证</span>
       </header>
 
       <router-link class="pcard card" :to="{ name: 'product-detail', params: { id: conv.product.id } }">
@@ -194,7 +194,7 @@ function block() {
 
 .pcard__price {
   margin: 2px 0 0;
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 14px;
 }
 
@@ -224,21 +224,21 @@ function block() {
   display: inline-block;
   padding: 9px 12px;
   border-radius: var(--radius-md);
-  background: var(--bg-card);
-  border: 1px solid var(--line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   font-size: 13px;
   text-align: left;
 }
 
 .msg--me .msg__text {
-  background: var(--brand-50);
-  border-color: var(--brand-100);
-  color: var(--brand-700);
+  background: var(--color-primary-weak);
+  border-color: var(--color-primary-weak);
+  color: var(--color-primary);
 }
 
 .msg__state {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .exchange {
@@ -252,8 +252,8 @@ function block() {
   margin: 0;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  background: var(--warn-bg);
-  color: var(--warn);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
   font-size: 12px;
 }
 
@@ -267,7 +267,7 @@ function block() {
   flex: 1;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-family: inherit;
@@ -276,7 +276,7 @@ function block() {
 .cinput__limit {
   margin: 6px 0 0;
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .tools {
@@ -285,21 +285,21 @@ function block() {
   gap: 16px;
   margin-top: 10px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .tools button {
   border: 0;
   background: none;
   padding: 0;
-  color: var(--text-2);
+  color: var(--color-text-2);
   font-size: 12px;
   cursor: pointer;
 }
 
 .tools__trade {
   margin-left: auto;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 
 .safety {
@@ -316,7 +316,7 @@ function block() {
 .safety__desc {
   margin: 2px 0 10px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
   line-height: 1.7;
 }
 </style>

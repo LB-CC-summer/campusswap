@@ -209,7 +209,7 @@ function toggleCompare(id: number) {
 
 .chat__head {
   padding: 14px 16px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .chat__head h2 {
@@ -234,7 +234,7 @@ function toggleCompare(id: number) {
 
 .bubble__who {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .bubble__text {
@@ -243,28 +243,28 @@ function toggleCompare(id: number) {
   border-radius: var(--radius-md);
   font-size: 13px;
   line-height: 1.6;
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
 }
 
 .bubble--user .bubble__text {
-  background: var(--brand-50);
-  color: var(--brand-700);
+  background: var(--color-primary-weak);
+  color: var(--color-primary);
 }
 
 .bubble__text.is-pending {
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .bubble__text.is-failed {
-  background: var(--danger-bg);
-  color: var(--danger);
+  background: var(--color-warning-bg);
+  color: var(--color-danger);
 }
 
 .bubble__retry {
   margin-top: 4px;
   border: 0;
   background: none;
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 12px;
   cursor: pointer;
 }
@@ -273,14 +273,14 @@ function toggleCompare(id: number) {
   display: flex;
   gap: 8px;
   padding: 10px 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-border);
 }
 
 .chat__input {
   flex: 1;
   height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-family: inherit;
@@ -288,7 +288,7 @@ function toggleCompare(id: number) {
 
 .chat__input:focus {
   outline: none;
-  border-color: var(--brand-500);
+  border-color: var(--color-primary);
 }
 
 .result {
@@ -305,9 +305,9 @@ function toggleCompare(id: number) {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .result__grid {
@@ -322,8 +322,8 @@ function toggleCompare(id: number) {
   justify-content: space-between;
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--brand-100);
-  background: var(--bg-card);
+  border: 1px solid var(--color-primary-weak);
+  background: var(--color-surface);
   font-size: 13px;
 }
 

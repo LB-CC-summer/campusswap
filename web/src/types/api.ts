@@ -272,12 +272,13 @@ export interface CurrentUser {
 
 /* ------------------------------- 账号 ------------------------------- */
 
-/** 账号 = 学号邮箱（3224xxxxxx@mail2.gdut.edu.cn）或 10 位学号，两种都收 */
+/** 账号 = 完整校内邮箱（3224xxxxxx@mail2.gdut.edu.cn） */
 export interface LoginPayload {
   account: string
   password: string
 }
 
+/** 注册 Body；account 传完整校内邮箱，不接受裸学号 */
 export interface RegisterPayload {
   account: string
   password: string
@@ -286,19 +287,23 @@ export interface RegisterPayload {
 }
 
 /**
- * 登录 / 注册的返回。
- * `token` 为 null 表示后端用 httpOnly Cookie 维持会话（响应里就没有这个字段）。
+ * 登录返回（契约：`data.token`）。
+ * 契约只承诺 token，若后端顺手带了 user 就直接用，没带则再请求 `GET /users/me`。
  */
-export interface AuthResult {
-  token: string | null
-  user: CurrentUser
+export interface LoginResult {
+  token: string
+  user?: CurrentUser
 }
 
-/** 账号相关的细分错误码（后端 bizCode），用于把「密码错」和「账号不存在」分开提示 */
+/**
+ * 账号相关的 bizCode。
+ * 后端约定：登录失败统一 401 `UNAUTHORIZED`，不区分「账号不存在」与「密码错」——
+ * 这是对的，分开报等于给攻击者一个枚举账号的接口。
+ */
 export const AuthBizCode = {
-  ACCOUNT_NOT_FOUND: 'ACCOUNT_NOT_FOUND',
-  PASSWORD_WRONG: 'PASSWORD_WRONG',
   ACCOUNT_EXISTS: 'ACCOUNT_EXISTS',
-  ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
   CAMPUS_DISABLED: 'CAMPUS_DISABLED',
+  INVALID_PARAM: 'INVALID_PARAM',
+  ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
+  UNAUTHORIZED: 'UNAUTHORIZED',
 } as const

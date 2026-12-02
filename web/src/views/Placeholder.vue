@@ -43,8 +43,8 @@ const accepts = computed(() => String(route.meta.accepts ?? ''))
   margin: 0 0 10px;
   padding: 2px 10px;
   border-radius: 10px;
-  background: var(--bg-subtle);
-  color: var(--text-3);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-3);
   font-size: 11px;
 }
 
@@ -57,14 +57,14 @@ const accepts = computed(() => String(route.meta.accepts ?? ''))
 .ph__desc {
   margin: 0 0 10px;
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--color-text-2);
   line-height: 1.7;
 }
 
 .ph__accepts {
   margin: 0 0 18px;
   font-size: 12px;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 
 .ph__actions {

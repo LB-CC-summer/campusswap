@@ -197,25 +197,25 @@ function onFavorite(id: number) {
   padding: 14px 16px;
   margin-bottom: 12px;
   border-radius: var(--radius-md);
-  background: var(--brand-50);
-  border: 1px solid var(--brand-100);
+  background: var(--color-primary-weak);
+  border: 1px solid var(--color-primary-weak);
 }
 
 .agent-entry__title {
   margin: 0;
   font-size: 15px;
   font-weight: 500;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 
 .agent-entry__desc {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .agent-entry__arrow {
-  color: var(--brand-700);
+  color: var(--color-primary);
   font-size: 18px;
 }
 
@@ -236,7 +236,7 @@ function onFavorite(id: number) {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .field--grow {
@@ -256,18 +256,18 @@ function onFavorite(id: number) {
 .input {
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-card);
+  background: var(--color-surface);
   font-size: 13px;
-  color: var(--text-1);
+  color: var(--color-text-1);
   font-family: inherit;
 }
 
 .select:focus,
 .input:focus {
   outline: none;
-  border-color: var(--brand-500);
+  border-color: var(--color-primary);
 }
 
 .cats {
@@ -281,16 +281,16 @@ function onFavorite(id: number) {
   height: 28px;
   padding: 0 12px;
   border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--bg-subtle);
-  color: var(--text-2);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-2);
   font-size: 12px;
   cursor: pointer;
 }
 
 .cat.is-active {
-  background: var(--brand-600);
-  border-color: var(--brand-600);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
   color: #fff;
 }
 
@@ -323,8 +323,8 @@ function onFavorite(id: number) {
   gap: 12px;
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: var(--bg-card);
-  border: 1px solid var(--brand-100);
+  background: var(--color-surface);
+  border: 1px solid var(--color-primary-weak);
   box-shadow: 0 4px 16px rgba(20, 40, 34, 0.08);
   font-size: 13px;
 }

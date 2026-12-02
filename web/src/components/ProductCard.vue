@@ -44,8 +44,8 @@ defineEmits<{
 /** 状态 → 文案与配色；新增枚举值会在此处编译报错，不会静默显示空白 */
 const statusMap: Record<ProductStatus, { text: string; cls: string }> = {
   draft: { text: '草稿', cls: '' },
-  on_sale: { text: '在售', cls: 'tag--brand' },
-  reserved: { text: '已预订', cls: 'tag--warn' },
+  on_sale: { text: '在售', cls: 'tag--sale' },
+  reserved: { text: '已预订', cls: 'tag--booking' },
   sold: { text: '已售出', cls: '' },
   removed: { text: '已下架', cls: '' },
 }
@@ -83,8 +83,8 @@ const priceText = computed(() => {
 
       <!-- 找物卡片专属：符合什么 / 缺什么（AC-06） -->
       <div v-if="mode === 'agent' && (matchedTags.length || missingFields.length)" class="pcard__tags">
-        <span v-for="t in matchedTags" :key="t" class="tag tag--brand">{{ t }}</span>
-        <span v-for="f in missingFields" :key="f" class="tag tag--warn">{{ f }}未填写</span>
+        <span v-for="t in matchedTags" :key="t" class="tag tag--sale">{{ t }}</span>
+        <span v-for="f in missingFields" :key="f" class="tag tag--booking">{{ f }}未填写</span>
       </div>
 
       <div class="pcard__actions">
@@ -113,20 +113,20 @@ const priceText = computed(() => {
 .pcard {
   display: flex;
   flex-direction: column;
-  background: var(--bg-card);
-  border: 1px solid var(--line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   transition: border-color 0.15s, transform 0.15s;
 }
 
 .pcard:hover {
-  border-color: var(--line-strong);
+  border-color: var(--color-border);
 }
 
 .pcard.is-selected {
-  border-color: var(--brand-500);
-  box-shadow: 0 0 0 2px var(--brand-50);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-weak);
 }
 
 .pcard.is-off {
@@ -137,7 +137,7 @@ const priceText = computed(() => {
   position: relative;
   display: block;
   aspect-ratio: 4 / 3;
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
 }
 
 .pcard__media img {
@@ -174,7 +174,7 @@ const priceText = computed(() => {
 
 .pcard__price {
   margin: 0;
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 16px;
   font-weight: 500;
 }
@@ -182,7 +182,7 @@ const priceText = computed(() => {
 .pcard__meta {
   margin: 0;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-3);
   display: flex;
   gap: 2px;
 }
@@ -206,17 +206,17 @@ const priceText = computed(() => {
   border: 0;
   background: none;
   padding: 0;
-  color: var(--text-2);
+  color: var(--color-text-2);
   cursor: pointer;
 }
 
 .pcard__link:disabled {
-  color: var(--text-3);
+  color: var(--color-text-3);
   cursor: not-allowed;
 }
 
 .pcard__consult {
   margin-left: auto;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 </style>

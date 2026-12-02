@@ -34,7 +34,7 @@ defineEmits<{ (e: 'remove', key: AgentCondition['key']): void }>()
 .ctags__label {
   flex: none;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-3);
   padding-top: 4px;
 }
 
@@ -52,14 +52,14 @@ defineEmits<{ (e: 'remove', key: AgentCondition['key']): void }>()
   height: 26px;
   padding: 0 8px 0 10px;
   border-radius: 13px;
-  background: var(--brand-50);
-  color: var(--brand-700);
+  background: var(--color-primary-weak);
+  color: var(--color-primary);
 }
 
 .ctag__x {
   border: 0;
   background: none;
-  color: var(--brand-700);
+  color: var(--color-primary);
   opacity: 0.6;
   cursor: pointer;
   font-size: 14px;

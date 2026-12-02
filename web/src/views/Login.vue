@@ -2,12 +2,11 @@
 /**
  * F01 登录 / 注册 / 选校区
  *
- * 设计要点：
- * 1. 登录与注册同一页切换 —— 两个入口各自画一半的页面，用户永远找不到另一半。
- * 2. 校区是下拉且选项来自 `GET /campuses`（AC-17）：后台加一个校区，这里立刻出现，前端不改代码。
- * 3. 账号只收校内身份：10 位学号 或 @gdut.edu.cn 邮箱；错误按 bizCode 分开提示，
- *    不笼统丢一句「登录失败」——用户不知道错在哪就只能反复试。
- * 4. 四态：校区加载中（骨架）/ 校区加载失败（可重试）/ 提交中（按钮锁定）/ 失败（错误条）。
+ * 契约对齐（2026-12-01 定稿）：
+ * - 注册 `POST /auth/register` 不收 token，成功后切回登录态让用户登录一次；
+ * - 登录 `POST /auth/login` 返回 `data.token`，之后所有请求带 Bearer；
+ * - 登录失败统一 401 一句「账号或密码错误」，不区分账号不存在还是密码错；
+ * - 校区下拉选项来自 `GET /campuses`（AC-17），后台加校区这里自动出现。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -25,6 +24,8 @@ const mode = ref<'login' | 'register'>('login')
 const submitting = ref(false)
 /** 全局错误条（账号密码错、网络失败等），与字段级校验分开 */
 const errorText = ref('')
+/** 注册成功后的提示条，要求用户用刚注册的邮箱登录一次 */
+const successText = ref('')
 const campusError = ref('')
 const campusLoading = ref(false)
 /** 字段级错误：blur 后才提示，边输边报红会让人烦 */
@@ -40,20 +41,20 @@ const form = reactive({
 
 /* ------------------------------ 校验 ------------------------------ */
 
-const isStudentNo = (v: string) => /^\d{10}$/.test(v)
+/** 契约：account 传完整校内邮箱，不接受裸学号 */
 const isSchoolMail = (v: string) => /^[\w.+-]+@(mail2\.)?gdut\.edu\.cn$/i.test(v)
+const MAIL_HINT = '请填写完整校内邮箱，如 3224004307@mail2.gdut.edu.cn'
 
 const errors = computed<Record<string, string>>(() => {
   const e: Record<string, string> = {}
   const account = form.account.trim()
 
-  if (!account) e.account = '请填写学号或学号邮箱'
-  else if (!isStudentNo(account) && !isSchoolMail(account))
-    e.account = '请填 10 位学号，或 @mail2.gdut.edu.cn 学号邮箱'
+  if (!account) e.account = '请填写校内邮箱'
+  else if (/^\d{10}$/.test(account)) e.account = '登录用完整邮箱，不是学号：' + account + '@mail2.gdut.edu.cn'
+  else if (!isSchoolMail(account)) e.account = MAIL_HINT
 
   if (!form.password) e.password = '请填写密码'
   else if (mode.value === 'register' && form.password.length < 8) e.password = '密码至少 8 位'
-  else if (mode.value === 'login' && form.password.length < 6) e.password = '密码至少 6 位'
 
   if (mode.value === 'register') {
     if (!form.nickname.trim()) e.nickname = '请填写昵称'
@@ -68,43 +69,41 @@ const errors = computed<Record<string, string>>(() => {
 
 const showError = (field: string) => (touched[field] ? errors.value[field] : '')
 
-const canSubmit = computed(() => Object.keys(errors.value).length === 0 && !submitting.value)
-
 /* ------------------------------ 交互 ------------------------------ */
 
 function switchMode(next: 'login' | 'register') {
   mode.value = next
   errorText.value = ''
-  // 切换时清空错误状态，但保留已填的账号密码，减少重复输入
+  successText.value = ''
   Object.keys(touched).forEach((k) => delete touched[k])
   form.confirm = ''
 }
 
-/** 把后端 bizCode 翻成「用户能照着做」的话 */
+/** 把后端 bizCode 翻成「用户能照着做」的话；401 沿用后端文案，不自行拆因 */
 function messageOf(e: unknown): string {
   if (!(e instanceof ApiError)) return '操作失败，请稍后重试'
   switch (e.bizCode) {
-    case AuthBizCode.ACCOUNT_NOT_FOUND:
-      return '这个学号邮箱还没有注册，切到「注册」创建一个'
-    case AuthBizCode.PASSWORD_WRONG:
-      return '密码不对，请重新输入'
     case AuthBizCode.ACCOUNT_EXISTS:
-      return '这个学号邮箱已注册，直接登录即可'
+      return '这个邮箱已注册，直接登录即可'
     case AuthBizCode.CAMPUS_DISABLED:
       return '所选校区已停用，请重新选择'
+    case AuthBizCode.ACCOUNT_DISABLED:
+      return '该账号已被禁用，请联系管理员'
+    case AuthBizCode.INVALID_PARAM:
+      return e.message || '填写内容不符合要求，请检查后重试'
     default:
       break
   }
   if (e.code === ApiCode.TOO_MANY_REQUESTS) return '尝试次数过多，请稍后再试'
-  if (e.code === ApiCode.UNPROCESSABLE) return e.message || '填写内容不符合要求，请检查后重试'
   if (e.code === ApiCode.UNAVAILABLE || e.code === ApiCode.UPSTREAM_TIMEOUT)
     return '连不上服务器，请检查网络后重试'
+  // 401 直接用后端文案（账号或密码错误），前端不补「账号不存在」这类信息
   return e.message || '操作失败，请稍后重试'
 }
 
 async function submit() {
   errorText.value = ''
-  // 未填完就把所有字段标为已触碰，让每个错误一次性显示出来
+  successText.value = ''
   Object.keys(errors.value).forEach((k) => (touched[k] = true))
   if (Object.keys(errors.value).length) return
 
@@ -112,17 +111,24 @@ async function submit() {
   try {
     if (mode.value === 'login') {
       await userStore.login({ account: form.account.trim(), password: form.password })
+      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+      router.replace(redirect)
     } else {
+      const account = form.account.trim()
       await userStore.register({
-        account: form.account.trim(),
+        account,
         password: form.password,
         nickname: form.nickname.trim(),
         campusId: form.campusId as number,
       })
+      // 注册不发令牌：切回登录态，把邮箱填好，让用户输一次密码
+      mode.value = 'login'
+      form.account = account
+      form.password = ''
+      form.confirm = ''
+      Object.keys(touched).forEach((k) => delete touched[k])
+      successText.value = '注册成功，请用这个邮箱登录'
     }
-    // 登录后回跳来源页；没有来源就去集市
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-    router.replace(redirect)
   } catch (e) {
     errorText.value = messageOf(e)
   } finally {
@@ -144,15 +150,21 @@ async function loadCampuses() {
   }
 }
 
-// 注册态才需要校区；默认切到注册前不白跑一次接口
+// 注册态才需要校区，切过去再拉，避免登录页白跑一次接口
 watch(mode, (m) => {
   if (m === 'register' && !campusStore.loaded && !campusLoading.value) loadCampuses()
 })
 
-onMounted(() => {
-  // 已登录还进登录页：直接送回集市，避免重复登录
-  if (userStore.isLoggedIn) router.replace('/')
-  campusStore.ensureLoaded().catch(() => undefined)
+onMounted(async () => {
+  // 已登录还进登录页：直接送回集市（有 redirect 就回原页面）
+  const back = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+  if (userStore.isLoggedIn) {
+    router.replace(back)
+    return
+  }
+  // 带着有效 token 刷新到登录页时，恢复完也不该停在登录页
+  await userStore.restore()
+  if (userStore.isLoggedIn) router.replace(back)
 })
 </script>
 
@@ -188,15 +200,15 @@ onMounted(() => {
 
         <form class="login__form" novalidate @submit.prevent="submit">
           <label class="f">
-            <span class="f__label">学号 / 学号邮箱</span>
+            <span class="f__label">校内邮箱</span>
             <input
               v-model="form.account"
               class="f__input"
               :class="{ 'is-invalid': showError('account') }"
-              type="text"
-              inputmode="text"
+              type="email"
+              inputmode="email"
               autocomplete="username"
-              placeholder="3224004307 或 xxx@mail2.gdut.edu.cn"
+              placeholder="3224004307@mail2.gdut.edu.cn"
               @blur="touched.account = true"
             />
             <span v-if="showError('account')" class="f__err">{{ showError('account') }}</span>
@@ -271,14 +283,15 @@ onMounted(() => {
           </template>
 
           <p v-if="errorText" class="login__error" role="alert">{{ errorText }}</p>
+          <p v-if="successText" class="login__ok" role="status">{{ successText }}</p>
 
           <button class="btn btn--primary btn--block" type="submit" :disabled="submitting">
-            {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录' : '注册并登录' }}
+            {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录' : '注册' }}
           </button>
         </form>
 
         <p class="login__note">
-          使用学号邮箱完成校内认证。认证后只展示「已认证 · 广工」徽章，<b>不展示学号或邮箱</b>。
+          使用校内邮箱完成认证。认证后只展示「已认证 · 广工」徽章，<b>不展示学号或邮箱</b>。
         </p>
       </div>
 
@@ -405,7 +418,7 @@ onMounted(() => {
   color: var(--color-text-4);
 }
 
-/* select 去掉系统下拉箭头后自己画，保证窄屏一致 */
+/* select 去掉系统箭头后自己画，保证窄屏一致 */
 select.f__input {
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--color-text-3) 50%),
@@ -427,6 +440,17 @@ select.f__input {
   border-radius: var(--radius-sm);
   background: var(--color-warning-bg);
   color: var(--color-warning-fg);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+}
+
+/* 成功态用主色的浅底，与警示条明显区分：一个是「出错了」，一个是「可以做下一步」 */
+.login__ok {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-weak);
+  color: var(--color-primary);
   font-size: var(--font-size-sm);
   line-height: var(--leading-normal);
 }

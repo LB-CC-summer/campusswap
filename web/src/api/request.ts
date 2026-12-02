@@ -29,12 +29,9 @@ const UPSTREAM_CODES = new Set([502, 503, 504])
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE ?? '/api',
   timeout: 8000,
-  // Cookie 与 Bearer 同时兼容：后端若用 httpOnly Cookie，这行负责带上；
-  // 若用 Bearer JWT，下面的请求拦截器补 Authorization 头。
-  // 定稿后删掉没用的那半边（见 utils/token.ts 的说明）。
-  withCredentials: true,
 })
 
+// 鉴权只有一种：Bearer。登录拿到 data.token 后存 sessionStorage，这里统一补头。
 http.interceptors.request.use((config) => {
   const token = getToken()
   if (token) config.headers.Authorization = `Bearer ${token}`

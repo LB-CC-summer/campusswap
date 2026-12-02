@@ -81,8 +81,8 @@ defineEmits<{ (e: 'retry'): void }>()
   padding: 28px 20px;
   border-radius: var(--radius-md);
   text-align: center;
-  border: 1px solid var(--line);
-  background: var(--bg-card);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .block__title {
@@ -94,7 +94,7 @@ defineEmits<{ (e: 'retry'): void }>()
 .block__desc {
   margin: 0 0 14px;
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .block__actions {
@@ -106,12 +106,12 @@ defineEmits<{ (e: 'retry'): void }>()
 
 .block--error {
   border-color: #f3d3d3;
-  background: var(--danger-bg);
+  background: var(--color-warning-bg);
 }
 
 .block--degrade {
   border-color: #f5e0bb;
-  background: var(--warn-bg);
+  background: var(--color-warning-bg);
   text-align: left;
 }
 </style>

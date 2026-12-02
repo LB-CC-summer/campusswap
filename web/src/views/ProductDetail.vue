@@ -165,7 +165,7 @@ function toggleCompare() {
         <div class="info">
           <div class="info__price-row">
             <span class="info__price">{{ priceText }}</span>
-            <span class="tag" :class="product.status === 'on_sale' ? 'tag--brand' : 'tag--warn'">
+            <span class="tag" :class="product.status === 'on_sale' ? 'tag--sale' : 'tag--booking'">
               {{ productStatusText[product.status] }}
             </span>
             <button class="btn btn--ghost btn--sm" type="button" @click="toggleCompare">
@@ -183,7 +183,7 @@ function toggleCompare() {
               <p class="seller__name">{{ product.seller.nickname }}</p>
               <p class="seller__sub">
                 广东工业大学
-                <span v-if="product.seller.verified" class="tag tag--brand">已认证</span>
+                <span v-if="product.seller.verified" class="tag tag--sale">已认证</span>
               </p>
             </div>
             <button class="seller__report" type="button">举报</button>
@@ -245,7 +245,7 @@ function toggleCompare() {
   border-radius: var(--radius-md);
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
 }
 
 .gallery__thumbs {
@@ -258,7 +258,7 @@ function toggleCompare() {
   width: 56px;
   height: 56px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: none;
@@ -266,7 +266,7 @@ function toggleCompare() {
 }
 
 .gallery__thumb.is-active {
-  border-color: var(--brand-500);
+  border-color: var(--color-primary);
 }
 
 .gallery__thumb img {
@@ -289,7 +289,7 @@ function toggleCompare() {
 
 .info__price {
   font-size: 24px;
-  color: var(--danger);
+  color: var(--color-danger);
   font-weight: 500;
 }
 
@@ -312,7 +312,7 @@ function toggleCompare() {
   height: 36px;
   border-radius: 50%;
   overflow: hidden;
-  background: var(--bg-subtle);
+  background: var(--color-surface-subtle);
 }
 
 .seller__avatar img {
@@ -329,7 +329,7 @@ function toggleCompare() {
 .seller__sub {
   margin: 0;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-3);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -339,7 +339,7 @@ function toggleCompare() {
   margin-left: auto;
   border: 0;
   background: none;
-  color: var(--text-3);
+  color: var(--color-text-3);
   font-size: 12px;
   cursor: pointer;
 }
@@ -353,7 +353,7 @@ function toggleCompare() {
   display: flex;
   gap: 12px;
   padding: 7px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-border);
   font-size: 13px;
 }
 
@@ -364,7 +364,7 @@ function toggleCompare() {
 .attrs__row dt {
   width: 66px;
   flex: none;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .attrs__row dd {
@@ -372,7 +372,7 @@ function toggleCompare() {
 }
 
 .attrs__row dd.is-missing {
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .desc h2 {
@@ -384,28 +384,28 @@ function toggleCompare() {
 .desc p {
   margin: 0;
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--color-text-2);
   line-height: 1.7;
 }
 
 .safety {
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: var(--brand-50);
-  border: 1px solid var(--brand-100);
+  background: var(--color-primary-weak);
+  border: 1px solid var(--color-primary-weak);
 }
 
 .safety__title {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 
 .safety__desc {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 
 .actions {
@@ -414,7 +414,7 @@ function toggleCompare() {
   position: sticky;
   bottom: 0;
   padding: 10px 0;
-  background: linear-gradient(transparent, var(--bg-page) 30%);
+  background: linear-gradient(transparent, var(--color-bg-page) 30%);
 }
 
 .actions .btn {

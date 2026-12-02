@@ -29,7 +29,7 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
         <p class="profile__name">{{ user.user?.nickname ?? '未登录' }}</p>
         <p class="profile__sub muted">
           {{ user.user?.campusName }} · {{ user.user?.school }}
-          <span v-if="user.user?.verified" class="tag tag--brand">已认证</span>
+          <span v-if="user.user?.verified" class="tag tag--sale">已认证</span>
         </p>
       </div>
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>
@@ -103,7 +103,7 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--color-border);
 }
 
 .stats__item:last-child {
@@ -117,7 +117,7 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
 
 .stats__label {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .menu {
@@ -131,7 +131,7 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
   justify-content: space-between;
   padding: 13px 16px;
   font-size: 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .menu__row:last-child {
@@ -150,12 +150,12 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
 }
 
 .menu__arrow {
-  color: var(--text-3);
+  color: var(--color-text-3);
   font-size: 16px;
 }
 
 .logout {
   margin-top: 16px;
-  color: var(--text-2);
+  color: var(--color-text-2);
 }
 </style>

@@ -157,19 +157,19 @@ table {
 th,
 td {
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
   font-weight: 400;
 }
 
 thead th {
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .table__dim {
   width: 96px;
-  color: var(--text-3);
+  color: var(--color-text-3);
   white-space: nowrap;
 }
 
@@ -194,41 +194,41 @@ thead th {
 
 .table__price {
   display: block;
-  color: var(--danger);
+  color: var(--color-danger);
   margin-top: 2px;
 }
 
 .cell--missing {
-  color: var(--warn);
+  color: var(--color-warning-fg);
 }
 
 .cell--na {
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .legend {
   margin: 8px 2px 14px;
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--color-text-3);
 }
 
 .analysis {
   padding: 12px 14px;
-  background: var(--brand-50);
-  border-color: var(--brand-100);
+  background: var(--color-primary-weak);
+  border-color: var(--color-primary-weak);
 }
 
 .analysis__title {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--brand-700);
+  color: var(--color-primary);
 }
 
 .analysis__text {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-2);
   line-height: 1.7;
 }
 

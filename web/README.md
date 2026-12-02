@@ -100,12 +100,12 @@ VITE_API_BASE=/api
 
 后端端口以《核心接口设计说明书》为准：`uvicorn --port 8080`，`vite.config.ts` 已把 `/api` 代理过去。
 
-**Mock 演示账号**（`VITE_USE_MOCK=1` 时有效）：学号 `3224004307`、密码 `gdut2026`。
-Mock 里的注册只写内存，刷新页面即失效；用来演示「注册成功 / 密码错误 / 账号未注册」三种态。
+**Mock 演示账号**（`VITE_USE_MOCK=1` 时有效）：
+`3224004307@mail2.gdut.edu.cn` / `gdut2026`（正常）；`3224004300@mail2.gdut.edu.cn` / `gdut2026`（已禁用，演示 403）。
+Mock 里的注册只写内存，刷新页面即失效——注册成功不返 token，页面会切回登录态让你再登一次。
 
-**鉴权两种都兼容**：后端若返回 `{token, user}`，令牌存 `sessionStorage` 并自动加 `Authorization: Bearer`；
-若改用 httpOnly Cookie（响应里没有 token），则走浏览器自动携带，前端不存任何令牌。
-定稿后删掉没用的那一半（`api/request.ts` 与 `utils/token.ts` 里都有注释标明）。
+**鉴权只有 Bearer 一种**：登录拿 `data.token` → 存 `sessionStorage` → 请求层统一加 `Authorization: Bearer <token>`。
+令牌不放 localStorage（XSS 可长期窃取，且关标签页即销毁）；`GET /users/me` 返 401 时清 token 并跳登录页。
 
 ## 六、环境变量
 
