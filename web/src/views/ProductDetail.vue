@@ -7,8 +7,10 @@ import {
   addFavorite,
   createConversation,
   createReport,
+  favoriteReady,
   getProduct,
   removeFavorite,
+  reportReady,
 } from '@/api'
 import { ApiError } from '@/api/request'
 import { useCompareStore } from '@/stores/compare'
@@ -162,10 +164,17 @@ const favLoading = ref(false)
 /**
  * 乐观更新：先变色再发请求。
  * 收藏是高频轻操作，等 300ms 才变色会让人以为没点上；失败再回滚。
+ *
+ * 收藏不在 P0 清单里，后端也没实现：真实模式下直接提示「暂未开放」，
+ * 不发请求——否则每次都弹一个 404，看着像功能坏了。
  */
 async function toggleFavorite() {
   const p = product.value
   if (!p) return
+  if (!favoriteReady) {
+    ElMessage.info('收藏功能将在 beta 阶段开放')
+    return
+  }
   if (!user.isLoggedIn) return goLogin()
   if (favLoading.value) return
 
@@ -241,7 +250,16 @@ onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })
 
+/**
+ * 举报本期不做：真实模式下不开弹层、不发请求，只提示。
+ * （弹层保留是因为 Mock 演示还要看五档原因与「其他」必填的交互；
+ * 等按文档 03 统一路径与原因枚举后再打开 reportReady。）
+ */
 function openReport() {
+  if (!reportReady) {
+    ElMessage.info('举报功能将在 beta 阶段开放')
+    return
+  }
   if (!user.isLoggedIn) return goLogin()
   reportReason.value = ''
   reportDetail.value = ''
@@ -391,9 +409,10 @@ async function submitReport() {
         <button
           v-if="!isOwner"
           class="bar__fav"
-          :class="{ 'is-on': product.isFavorited }"
+          :class="{ 'is-on': product.isFavorited, 'is-off': !favoriteReady }"
           type="button"
           :disabled="favLoading"
+          :title="favoriteReady ? '' : '收藏功能暂未开放'"
           @click="toggleFavorite"
         >
           <span class="bar__fav-icon">{{ product.isFavorited ? '★' : '☆' }}</span>
@@ -745,6 +764,11 @@ async function submitReport() {
 
 .bar__fav.is-on {
   color: var(--color-warning-fg);
+}
+
+/* 后端未实现时不装成可点：图标压暗，点了只提示 */
+.bar__fav.is-off {
+  opacity: 0.45;
 }
 
 .bar__fav-icon {

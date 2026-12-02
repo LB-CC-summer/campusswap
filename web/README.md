@@ -79,6 +79,10 @@ web/
 
 **本期不做**（写进冲刺总结的「不足」）：站内聊天、交易闭环、商品对比、我的发布/收藏/求购、后台五个页面。旧路径已在路由里重定向到集市，避免演示时白屏。详情页的「加入对比」只保留轻入口，点了暂无去处。
 
+**收藏与举报**：都不在 P0/P1 清单里，后端也未实现，真实模式下**不发请求**，点了只提示「beta 阶段开放」（Mock 下可走完整交互，方便演示）。
+收藏路径已按 `POST /api/favorites`（body `{productId}`）+ `DELETE /api/favorites/{productId}` 收在 `api/index.ts`；
+举报的现有口径（`/reports`、`detail`、`banned_item / price_fraud`）与文档 03（`POST /api/report/create`、`evidence / conversationId`、库表六档原因）不一致，接入前要先统一，`api/index.ts` 的注释里记了对照表。
+
 主题外的 `views/`（`Chat / Trades / Compare / Messages / Me / Placeholder`）是第二轮作业的产物，未接入路由，beta 阶段再启用。
 
 ## 四、命名与写法约定

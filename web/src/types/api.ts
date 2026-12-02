@@ -126,8 +126,10 @@ export interface ProductImage {
 /* ------------------------------- 举报 ------------------------------- */
 
 /**
- * 举报原因。与后台「举报处理」的五档筛选一一对应，
- * 后端存字符串，前端不传中文，避免后台再翻译一次。
+ * 举报原因（**临时口径：本期未接后端**）。
+ * 库表真实枚举是 fake_info / prohibited / harassment / fraud / contact_leak / other，
+ * 与这里的两档（banned_item / price_fraud）对不上；接入时按文档 03 与库表统一，
+ * 五档文案要一起重排，别只改 key。
  */
 export type ReportReason = 'fake_info' | 'banned_item' | 'price_fraud' | 'harassment' | 'other'
 
@@ -139,7 +141,11 @@ export const reportReasonText: Record<ReportReason, string> = {
   other: '其他问题',
 }
 
-/** `POST /api/reports`；本期只支持举报商品 */
+/**
+ * 举报请求体（临时口径）。文档 03 是
+ * `targetType / targetId / reason / evidence / conversationId` + `POST /api/report/create`，
+ * 接入前按 03 改，别让这个 `detail` 混进最终契约。
+ */
 export interface ReportPayload {
   targetType: 'product'
   targetId: number

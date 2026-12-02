@@ -200,10 +200,18 @@ export function getProduct(id: number): Promise<ProductDetail> {
 /* ------------------------------ 收藏 / 举报 ----------------------------- */
 
 /**
- * Mock 收藏只存内存，刷新页面回到初始值。
- * 真实接口契约未冻结：按 REST 惯例用 `POST /favorites` + `DELETE /favorites/{productId}`，
- * 若后端最终改成 `POST /products/{id}/favorite`，改这两个函数即可，页面不动。
+ * 收藏：路径与请求体本轮已对齐，收在这里，页面不直接拼 URL。
+ *   POST   /favorites            body `{ productId }`
+ *   DELETE /favorites/{productId}
+ *
+ * 但后端 P0 没排期，**真实模式下先不发请求**——否则点一下就是 404，页面上看着像前端坏了。
+ * Mock 下照常走内存集合，只是刷新页面回到初始值（没有持久化）。
+ * 后端上线后把 FAVORITE_READY 改成 true 即可，函数签名与页面都不用动。
  */
+const FAVORITE_READY = false
+/** 页面用它决定是「真的收藏」还是「提示暂未开放」 */
+export const favoriteReady = USE_MOCK || FAVORITE_READY
+
 const mockFavoriteIds = new Set<number>(
   mockProducts.filter((p) => p.isFavorited).map((p) => p.id),
 )
@@ -213,6 +221,7 @@ export function addFavorite(productId: number): Promise<void> {
     mockFavoriteIds.add(productId)
     return delay(undefined, 260)
   }
+  if (!FAVORITE_READY) return Promise.reject(new Error('收藏功能暂未开放'))
   return request<void>({ url: '/favorites', method: 'POST', data: { productId } })
 }
 
@@ -221,12 +230,25 @@ export function removeFavorite(productId: number): Promise<void> {
     mockFavoriteIds.delete(productId)
     return delay(undefined, 260)
   }
+  if (!FAVORITE_READY) return Promise.reject(new Error('收藏功能暂未开放'))
   return request<void>({ url: `/favorites/${productId}`, method: 'DELETE' })
 }
 
 /**
- * 举报商品（需求文档 11.3：`POST /api/reports`）。
- * 「其他」必须写补充说明，否则后台无从处理——这条前端先挡，后端也要校验。
+ * 举报：**本期不接**（不在清单里），真实模式同样不发请求。
+ *
+ * 现存口径与文档 03 对不上，接入前必须先统一，别照着现在的字段发：
+ *   | 项     | 文档 03 / 库表                                   | 当前前端         |
+ *   | 路径   | POST /api/report/create                          | /reports         |
+ *   | 字段   | targetType / targetId / reason / evidence / conversationId | detail  |
+ *   | 原因   | fake_info / prohibited / harassment / fraud / contact_leak / other | banned_item / price_fraud 两档不同 |
+ * 真正做的时候改 ReportPayload、reportReasonText 和弹层五档，再把 REPORT_READY 打开。
+ */
+const REPORT_READY = false
+export const reportReady = USE_MOCK || REPORT_READY
+
+/**
+ * 举报商品。「其他」必须写补充说明，否则后台无从处理——这条前端先挡，后端也要校验。
  */
 export function createReport(payload: ReportPayload): Promise<void> {
   if (USE_MOCK) {
@@ -234,6 +256,7 @@ export function createReport(payload: ReportPayload): Promise<void> {
       return Promise.reject(new ApiError(ApiCode.UNPROCESSABLE, '选择「其他」时请补充说明'))
     return delay(undefined, 420)
   }
+  if (!REPORT_READY) return Promise.reject(new Error('举报功能暂未开放'))
   return request<void>({ url: '/reports', method: 'POST', data: payload })
 }
 
