@@ -7,6 +7,8 @@ from core.errors import register_exception_handlers
 from core.response import ok
 from db.session import SessionLocal
 from modules.auth.router import router as auth_router
+from modules.campus.router import router as campus_router
+from modules.category.router import router as category_router
 from modules.users.router import router as users_router
 
 app = FastAPI(title="CampusSwap", version="0.1.0")
@@ -21,6 +23,8 @@ app.add_middleware(
 
 register_exception_handlers(app)
 app.include_router(auth_router)
+app.include_router(campus_router)
+app.include_router(category_router)
 app.include_router(users_router)
 
 
