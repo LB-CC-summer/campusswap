@@ -116,15 +116,15 @@ export function register(payload: RegisterPayload): Promise<void> {
       account,
       password: payload.password,
       user: {
-        id: mockAccounts.length + 1,
+        userId: mockAccounts.length + 1,
+        email: account,
         nickname: payload.nickname.trim(),
         avatarUrl: null,
         campusId: campus.id,
-        campusName: campus.name,
-        // 校内邮箱注册即视为已认证；真实环境由后端发认证邮件
-        verified: true,
         role: 'user',
-        school: '广东工业大学',
+        // 校内邮箱注册即视为已认证；真实环境由后端发认证邮件（status 默认 none）
+        verifiedStatus: 'verified',
+        allowContact: true,
       },
     })
     return delay(undefined, 520)

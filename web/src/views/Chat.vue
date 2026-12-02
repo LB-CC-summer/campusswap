@@ -21,9 +21,9 @@ const showSafety = ref(true)
 
 // 首轮限频：卖家回复前买家最多 3 条（AC-16），后端为准，前端只做提示与拦截
 const buyerSentCount = computed(
-  () => messages.value.filter((m) => m.senderId === user.user?.id).length,
+  () => messages.value.filter((m) => m.senderId === user.user?.userId).length,
 )
-const limited = computed(() => exchangeStatus.value === 'none' && buyerSentCount.value >= 3 && conv.value?.peer.id !== user.user?.id)
+const limited = computed(() => exchangeStatus.value === 'none' && buyerSentCount.value >= 3 && conv.value?.peer.id !== user.user?.userId)
 
 async function load() {
   state.value = 'loading'
@@ -51,7 +51,7 @@ function send() {
   // 前端只做展示；真正的打码在服务端，此处发送原文由服务端处理后回推 maskedContent
   messages.value.push({
     id: Date.now(),
-    senderId: user.user?.id ?? 0,
+    senderId: user.user?.userId ?? 0,
     type: 'text',
     content: text,
     createdAt: new Date().toISOString(),
@@ -109,7 +109,7 @@ function block() {
           v-for="m in messages"
           :key="m.id"
           class="msg"
-          :class="{ 'msg--me': m.senderId === user.user?.id }"
+          :class="{ 'msg--me': m.senderId === user.user?.userId }"
         >
           <p class="msg__text">{{ m.content }}</p>
           <span v-if="m.localState === 'sending'" class="msg__state">发送中…</span>

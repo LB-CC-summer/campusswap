@@ -248,14 +248,14 @@ export const toListItem = (p: ProductDetail): ProductListItem => ({
 })
 
 export const mockMe: CurrentUser = {
-  id: 1,
+  userId: 1,
+  email: '3224004307@mail2.gdut.edu.cn',
   nickname: '阿青同学',
   avatarUrl: img('阿青', 120, 120),
   campusId: 1,
-  campusName: '大学城校区',
-  verified: true,
   role: 'user',
-  school: '广东工业大学',
+  verifiedStatus: 'verified',
+  allowContact: true,
 }
 
 /**
@@ -281,7 +281,7 @@ export const mockAccounts: MockAccount[] = [
   {
     account: '3224004300@mail2.gdut.edu.cn',
     password: 'gdut2026',
-    user: { ...mockMe, id: 9, nickname: '已停用同学' },
+    user: { ...mockMe, userId: 9, nickname: '已停用同学', verifiedStatus: 'none' },
     disabled: true,
   },
 ]

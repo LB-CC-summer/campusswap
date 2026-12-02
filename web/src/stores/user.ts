@@ -17,7 +17,10 @@ export const useUserStore = defineStore('user', () => {
   const restored = ref(false)
 
   const isLoggedIn = computed(() => user.value !== null)
-  const isAdmin = computed(() => user.value?.role === 'admin')
+  /** 后端 role 有三个值：user / admin / super_admin，后台入口两个都放行 */
+  const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
+  /** 是否已完成校内认证（徽章用） */
+  const isVerified = computed(() => user.value?.verifiedStatus === 'verified')
   /** 默认发布校区取自个人资料，可在发布页临时改 */
   const defaultCampusId = computed(() => user.value?.campusId ?? null)
 
@@ -86,6 +89,7 @@ export const useUserStore = defineStore('user', () => {
     loading,
     isLoggedIn,
     isAdmin,
+    isVerified,
     defaultCampusId,
     fetchMe,
     restore,

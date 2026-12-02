@@ -258,19 +258,34 @@ export interface TradeApplyResult {
   confirmedAt: string
 }
 
+/* ------------------------------- 账号 ------------------------------- */
+
+/**
+ * 当前用户：字段逐字对齐后端 `server/modules/users/router.py` 与
+ * `modules/auth/router.py::_public_user`（2026-12-02 实现）。
+ *
+ * 注意两处和早期设想不同，已按真实实现改：
+ * 1. 主键叫 `userId`，不是 `id`；
+ * 2. 认证是 `verifiedStatus: 'none' | 'verified'`，不是布尔 `verified`；
+ * 3. role 后端枚举有三个值，含 `super_admin`。
+ * 后端不返回 `campusName`，需要显示校区名时用 campus store 按 campusId 反查。
+ */
+export type UserRole = 'user' | 'admin' | 'super_admin'
+export type VerifiedStatus = 'none' | 'verified'
+
 export interface CurrentUser {
-  id: number
+  userId: number
+  /** 只有 GET /users/me 返回；登录响应里没有 */
+  email?: string
   nickname: string
   avatarUrl: string | null
-  campusId: number
-  /** 全称（大学城校区），个人中心与详情页用 */
-  campusName: string
-  verified: boolean
-  role: 'user' | 'admin'
-  school: string
+  /** 用户未绑校区时为 null */
+  campusId: number | null
+  role: UserRole
+  verifiedStatus: VerifiedStatus
+  /** 只有 GET /users/me 返回 */
+  allowContact?: boolean
 }
-
-/* ------------------------------- 账号 ------------------------------- */
 
 /** 账号 = 完整校内邮箱（3224xxxxxx@mail2.gdut.edu.cn） */
 export interface LoginPayload {
@@ -287,8 +302,8 @@ export interface RegisterPayload {
 }
 
 /**
- * 登录返回（契约：`data.token`）。
- * 契约只承诺 token，若后端顺手带了 user 就直接用，没带则再请求 `GET /users/me`。
+ * 登录返回（后端实现：`{token, user}`）。
+ * `user` 是精简版（无 email / avatarUrl），需要完整资料再请求 `GET /users/me`。
  */
 export interface LoginResult {
   token: string

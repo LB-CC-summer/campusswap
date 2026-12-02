@@ -55,7 +55,7 @@ async function onComplete(t: Trade) {
   await load()
 }
 
-const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.id
+const isBuyerOf = (t: Trade) => t.buyer.id === user.user?.userId
 </script>
 
 <template>

@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useUserStore } from '@/stores/user'
+import { useCampusStore } from '@/stores/campus'
 import { useCompareStore } from '@/stores/compare'
 
 const user = useUserStore()
+const campus = useCampusStore()
 const compare = useCompareStore()
+
+// 后端 /users/me 不返回校区名，按 campusId 反查字典（AC-17 同一套数据源）
+const campusName = computed(() => campus.nameOf(user.user?.campusId))
 
 const stats = computed(() => [
   { label: '我的发布', value: 5, to: 'me-products' },
@@ -28,8 +33,8 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
       <div>
         <p class="profile__name">{{ user.user?.nickname ?? '未登录' }}</p>
         <p class="profile__sub muted">
-          {{ user.user?.campusName }} · {{ user.user?.school }}
-          <span v-if="user.user?.verified" class="tag tag--sale">已认证</span>
+          {{ campusName }} · 广东工业大学
+          <span v-if="user.isVerified" class="tag tag--sale">已认证</span>
         </p>
       </div>
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>

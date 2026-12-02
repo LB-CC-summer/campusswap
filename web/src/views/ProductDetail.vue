@@ -23,7 +23,7 @@ const errMsg = ref('')
 
 /** 优先用后端下发的 isOwner（更权威），未提供时退回比对 seller.id */
 const isOwner = computed(
-  () => product.value?.isOwner ?? (!!product.value && user.user?.id === product.value.seller.id),
+  () => product.value?.isOwner ?? (!!product.value && user.user?.userId === product.value.seller.id),
 )
 const canTrade = computed(() => !!product.value && canTradeByStatus(product.value.status) && !isOwner.value)
 
