@@ -49,11 +49,11 @@ const errors = computed<Record<string, string>>(() => {
   const e: Record<string, string> = {}
   const account = form.account.trim()
 
-  if (!account) e.account = '请填写校内邮箱'
+  if (!account) e.account = '请输入学号邮箱'
   else if (/^\d{10}$/.test(account)) e.account = '登录用完整邮箱，不是学号：' + account + '@mail2.gdut.edu.cn'
   else if (!isSchoolMail(account)) e.account = MAIL_HINT
 
-  if (!form.password) e.password = '请填写密码'
+  if (!form.password) e.password = '请输入密码'
   else if (mode.value === 'register' && form.password.length < 8) e.password = '密码至少 8 位'
 
   if (mode.value === 'register') {
@@ -79,7 +79,7 @@ function switchMode(next: 'login' | 'register') {
   form.confirm = ''
 }
 
-/** 把后端 bizCode 翻成「用户能照着做」的话；401 沿用后端文案，不自行拆因 */
+/** 把后端 bizCode 翻成「用户能照着做」的话；401 用统一文案，不自行拆因 */
 function messageOf(e: unknown): string {
   if (!(e instanceof ApiError)) return '操作失败，请稍后重试'
   switch (e.bizCode) {
@@ -88,7 +88,7 @@ function messageOf(e: unknown): string {
     case AuthBizCode.CAMPUS_DISABLED:
       return '所选校区已停用，请重新选择'
     case AuthBizCode.ACCOUNT_DISABLED:
-      return '该账号已被禁用，请联系管理员'
+      return '该账号已被停用，请联系管理员'
     case AuthBizCode.INVALID_PARAM:
       return e.message || '填写内容不符合要求，请检查后重试'
     default:
@@ -97,7 +97,8 @@ function messageOf(e: unknown): string {
   if (e.code === ApiCode.TOO_MANY_REQUESTS) return '尝试次数过多，请稍后再试'
   if (e.code === ApiCode.UNAVAILABLE || e.code === ApiCode.UPSTREAM_TIMEOUT)
     return '连不上服务器，请检查网络后重试'
-  // 401 直接用后端文案（账号或密码错误），前端不补「账号不存在」这类信息
+  // 401 按 UI 口径统一成一句，前后端都不区分「账号不存在」与「密码错」
+  if (e.code === ApiCode.UNAUTHORIZED) return '账号或密码不正确，请检查后重试'
   return e.message || '操作失败，请稍后重试'
 }
 
@@ -171,11 +172,11 @@ onMounted(async () => {
 <template>
   <div class="login">
     <div class="login__inner">
-      <p class="login__brand">校易集 · CampusSwap</p>
+      <p class="login__brand">校易集 · CampusSwap · 广工人的闲置集市</p>
 
       <div class="login__card card">
-        <h1 class="login__title">{{ mode === 'login' ? '登录' : '注册' }}</h1>
-        <p class="login__sub muted">广东工业大学校内二手交易平台</p>
+        <h1 class="login__title">{{ mode === 'login' ? '欢迎来到校易集' : '注册校易集账号' }}</h1>
+        <p class="login__sub muted">让闲置，遇见新同学。</p>
 
         <div class="seg" role="tablist" aria-label="登录或注册">
           <button
@@ -200,7 +201,7 @@ onMounted(async () => {
 
         <form class="login__form" novalidate @submit.prevent="submit">
           <label class="f">
-            <span class="f__label">校内邮箱</span>
+            <span class="f__label">账号</span>
             <input
               v-model="form.account"
               class="f__input"
@@ -208,7 +209,7 @@ onMounted(async () => {
               type="email"
               inputmode="email"
               autocomplete="username"
-              placeholder="3224004307@mail2.gdut.edu.cn"
+              placeholder="学号邮箱，如 3224004307@mail2.gdut.edu.cn"
               @blur="touched.account = true"
             />
             <span v-if="showError('account')" class="f__err">{{ showError('account') }}</span>
@@ -286,16 +287,18 @@ onMounted(async () => {
           <p v-if="successText" class="login__ok" role="status">{{ successText }}</p>
 
           <button class="btn btn--primary btn--block" type="submit" :disabled="submitting">
-            {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录' : '注册' }}
+            {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录，进入集市' : '完成注册' }}
           </button>
         </form>
 
         <p class="login__note">
-          使用校内邮箱完成认证。认证后只展示「已认证 · 广工」徽章，<b>不展示学号或邮箱</b>。
+          只在站内沟通，联系方式由你决定。认证后只展示「已认证 · 广工」徽章，<b>不展示学号或邮箱</b>。
         </p>
+        <p class="login__policy">登录即表示同意用户协议与隐私政策。</p>
       </div>
 
       <RouterLink class="login__guest" to="/">先随便逛逛，不登录 →</RouterLink>
+      <p class="login__footer">广东工业大学 · 五校区学生专属</p>
     </div>
   </div>
 </template>
@@ -313,6 +316,20 @@ onMounted(async () => {
 .login__inner {
   width: 100%;
   max-width: 380px;
+}
+
+.login__footer {
+  margin: var(--space-16) 0 0;
+  text-align: center;
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-4);
+}
+
+.login__policy {
+  margin: var(--space-6) 0 0;
+  text-align: center;
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-4);
 }
 
 .login__brand {
