@@ -32,8 +32,14 @@ const props = withDefaults(
     matchedTags?: string[]
     missingFields?: string[]
     selected?: boolean
+    /**
+     * full：收藏 + 加入对比 + 查看（第二轮遗留，找物页还在用）
+     * view：只保留「查看」（Alpha 的集市页用——收藏与对比不在本期范围，
+     *       放一个点了没反应的按钮比不放更糟）
+     */
+    actions?: 'full' | 'view'
   }>(),
-  { mode: 'grid', matchedTags: () => [], missingFields: () => [], selected: false },
+  { mode: 'grid', matchedTags: () => [], missingFields: () => [], selected: false, actions: 'full' },
 )
 
 defineEmits<{
@@ -88,21 +94,22 @@ const priceText = computed(() => {
       </div>
 
       <div class="pcard__actions">
-        <button class="pcard__link" type="button" @click="$emit('favorite', product.id)">收藏</button>
-        <button
-          class="pcard__link"
-          type="button"
-          :disabled="product.status !== 'on_sale'"
-          @click="$emit('toggle-compare', product.id)"
-        >
-          {{ selected ? '取消对比' : '加入对比' }}
-        </button>
+        <template v-if="actions === 'full'">
+          <button class="pcard__link" type="button" @click="$emit('favorite', product.id)">收藏</button>
+          <button
+            class="pcard__link"
+            type="button"
+            :disabled="product.status !== 'on_sale'"
+            @click="$emit('toggle-compare', product.id)"
+          >
+            {{ selected ? '取消对比' : '加入对比' }}
+          </button>
+        </template>
         <router-link
-          v-if="product.status === 'on_sale'"
           class="pcard__consult"
           :to="{ name: 'product-detail', params: { id: product.id } }"
         >
-          查看
+          {{ product.status === 'on_sale' ? '查看详情' : '看详情' }}
         </router-link>
       </div>
     </div>

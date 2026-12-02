@@ -122,8 +122,8 @@ export function register(payload: RegisterPayload): Promise<void> {
         avatarUrl: null,
         campusId: campus.id,
         role: 'user',
-        // 校内邮箱注册即视为已认证；真实环境由后端发认证邮件（status 默认 none）
-        verifiedStatus: 'verified',
+        // 与后端一致：注册后是未认证（verified_status 默认 none），认证由后续流程完成
+        verifiedStatus: 'none',
         allowContact: true,
       },
     })
@@ -141,18 +141,25 @@ export function logout(): Promise<void> {
 
 export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>> {
   if (USE_MOCK) {
-    let rows = mockProducts.filter((p) => p.status === 'on_sale') // 列表只出在售
+    // 集市列表：在售 + 已预订（保留已预订是为了让卡片能展示「已预订」角标；
+    // 契约若最终只返在售，这里删一半即可）
+    let rows = mockProducts.filter((p) => p.status === 'on_sale' || p.status === 'reserved')
     if (query.campusId) rows = rows.filter((p) => p.campusId === query.campusId)
     if (query.categoryId) rows = rows.filter((p) => p.categoryId === query.categoryId)
     if (query.supportMail) rows = rows.filter((p) => p.supportMail)
     if (query.priceMax != null) rows = rows.filter((p) => Number(p.price) <= query.priceMax!)
     if (query.keyword) {
-      const kw = query.keyword
-      rows = rows.filter((p) => p.title.includes(kw) || (p.description ?? '').includes(kw))
+      const kw = query.keyword.trim().toLowerCase()
+      rows = rows.filter(
+        (p) =>
+          p.title.toLowerCase().includes(kw) || (p.description ?? '').toLowerCase().includes(kw),
+      )
     }
+    const page = query.page ?? 1
     const pageSize = query.pageSize ?? 20
-    const items = rows.slice(0, pageSize).map(toListItem)
-    return delay({ items, total: rows.length, page: 1, pageSize })
+    const start = (page - 1) * pageSize
+    const items = rows.slice(start, start + pageSize).map(toListItem)
+    return delay({ items, total: rows.length, page, pageSize })
   }
   return request<unknown>({ url: '/products', method: 'GET', params: query }).then((raw) =>
     toPaged<ProductListItem>(raw),

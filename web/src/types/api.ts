@@ -60,6 +60,8 @@ export interface Paged<T> {
  */
 export interface Campus {
   id: number
+  /** 后端同时下发 campusId（与 id 同值），两个取哪个都行 */
+  campusId?: number
   name: string
   shortName: string
   city: string
@@ -76,10 +78,14 @@ export type TradeStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 
 /** 履约方式：面交 / 邮寄；详情页由后端用 supportMail + 校区 isCrossCity 推导成数组 */
 export type DeliveryMode = 'meetup' | 'mail'
 
+/** 两级类目：parentId 为 null 是顶级，其余挂在顶级下 */
 export interface Category {
   id: number
+  /** 后端同时下发 categoryId（与 id 同值） */
+  categoryId?: number
   name: string
   parentId: number | null
+  sortNo?: number
 }
 
 export interface SellerBrief {

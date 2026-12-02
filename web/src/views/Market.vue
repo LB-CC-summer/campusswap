@@ -1,253 +1,431 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+/**
+ * F02 集市首页：列表 + 三项筛选 + 四态
+ *
+ * 筛选口径（按需求文档 AC-02 / AC-17）：
+ * - 类目：两级，先出顶级 chips；选中顶级且它有子类时，下面再出一行子类
+ * - 校区：下拉，选项来自 GET /campuses，含「不限校区」（campusId 传 null，不传 'all'）
+ * - 价格上限 + 只看可邮寄（AC-18：卡片必须能看出仅面交还是可邮寄）
+ *
+ * 四态：
+ *   加载中 → 骨架屏（首屏）/ 底部「加载中」（翻页）
+ *   空结果 → 文案 + 三个出口（清筛选 / 不限校区 / 智能找物）
+ *   接口失败 → 说明 + 重试，筛选条件不丢
+ *   能力降级 → 校区/类目字典挂了，仍可用关键词搜索
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ProductCard from '@/components/ProductCard.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { getProducts } from '@/api'
 import { useCampusStore } from '@/stores/campus'
-import { useCompareStore } from '@/stores/compare'
-import { useUserStore } from '@/stores/user'
 import type { ProductListItem, ProductQuery } from '@/types/api'
 
-const router = useRouter()
-const campus = useCampusStore()
-const compare = useCompareStore()
-const user = useUserStore()
+const PAGE_SIZE = 6
 
-type LoadState = 'loading' | 'ready' | 'error'
-const state = ref<LoadState>('loading')
-const list = ref<ProductListItem[]>([])
+const campus = useCampusStore()
+
+const state = ref<'loading' | 'ready' | 'error'>('loading')
+/** 字典（校区 + 类目）状态：挂了就降级，只留关键词搜索 */
+const dictState = ref<'loading' | 'ready' | 'error'>('loading')
+
+const items = ref<ProductListItem[]>([])
 const total = ref(0)
+const page = ref(1)
+const loadingMore = ref(false)
 const errorMsg = ref('')
 
-/** campusId 为 null 表示「不限校区」；默认取用户所在校区 */
-const query = ref<ProductQuery>({
+const filter = reactive({
   keyword: '',
-  categoryId: null,
-  campusId: null,
-  priceMax: null,
+  categoryId: null as number | null,
+  campusId: null as number | null,
+  priceMax: null as number | null,
   supportMail: false,
-  sort: 'latest',
-  page: 1,
-  pageSize: 20,
+})
+/** 输入框与已生效关键词分开：敲一半就请求会让列表乱闪 */
+const keywordInput = ref('')
+
+const hasMore = computed(() => items.value.length < total.value)
+
+const topCategories = computed(() => {
+  const all = campus.categories
+  const tops = all.filter((c) => c.parentId === null)
+  // 后端若只下发叶子类目（早期 mock 就是），退化成平铺，不显示空行
+  return tops.length ? tops : all
 })
 
-const activeCategory = computed(() => query.value.categoryId ?? null)
+const childCategories = computed(() => {
+  if (filter.categoryId === null) return []
+  return campus.categories.filter((c) => c.parentId === filter.categoryId)
+})
 
-async function load() {
-  state.value = 'loading'
+const activeCount = computed(
+  () =>
+    [filter.campusId, filter.categoryId, filter.priceMax, filter.keyword].filter(
+      (v) => v !== null && v !== '',
+    ).length + (filter.supportMail ? 1 : 0),
+)
+
+/* ------------------------------ 请求 ------------------------------ */
+
+/** 只认最后一次请求的结果，避免快速切筛选时旧响应覆盖新列表 */
+let seq = 0
+
+function buildQuery(p: number): ProductQuery {
+  return {
+    keyword: filter.keyword || undefined,
+    categoryId: filter.categoryId,
+    campusId: filter.campusId,
+    priceMax: filter.priceMax,
+    supportMail: filter.supportMail || undefined,
+    sort: 'latest',
+    page: p,
+    pageSize: PAGE_SIZE,
+  }
+}
+
+async function load(reset = true) {
+  const my = ++seq
+  if (reset) {
+    state.value = 'loading'
+    page.value = 1
+  } else {
+    loadingMore.value = true
+  }
+
   try {
-    const res = await getProducts(query.value)
-    list.value = res.items
+    const res = await getProducts(buildQuery(page.value))
+    if (my !== seq) return
+    items.value = reset ? res.items : [...items.value, ...res.items]
     total.value = res.total
     state.value = 'ready'
   } catch (e) {
+    if (my !== seq) return
     errorMsg.value = e instanceof Error ? e.message : '请求失败'
-    state.value = 'error'
+    // 翻页失败不清空已加载的内容，只在底部提示；页码回退，避免下次跳过一页
+    if (reset) state.value = 'error'
+    else page.value -= 1
+  } finally {
+    if (my === seq) loadingMore.value = false
   }
 }
 
-/** 首次渲染期间不触发筛选 watch，避免与初始化请求重复 */
-const initializing = ref(true)
+function loadMore() {
+  if (!hasMore.value || loadingMore.value || state.value !== 'ready') return
+  page.value += 1
+  void load(false)
+}
 
+/** 筛选变了就回到第一页重查；首次挂载时由 onMounted 统一触发 */
+let ready = false
+let debounceTimer: number | undefined
 watch(
-  () => [query.value.campusId, query.value.categoryId, query.value.supportMail, query.value.priceMax],
+  () => [filter.campusId, filter.categoryId, filter.priceMax, filter.supportMail],
   () => {
-    if (initializing.value) return
-    load()
+    if (!ready) return
+    // 价格是输入框，逐字符触发会打一串请求；250ms 内合并成一次
+    window.clearTimeout(debounceTimer)
+    debounceTimer = window.setTimeout(() => void load(true), 250)
   },
 )
 
+function search() {
+  filter.keyword = keywordInput.value.trim()
+  void load(true)
+}
+
+function clearAll() {
+  filter.campusId = null
+  filter.categoryId = null
+  filter.priceMax = null
+  filter.supportMail = false
+  filter.keyword = ''
+  keywordInput.value = ''
+  void load(true)
+}
+
+function pickCategory(id: number | null) {
+  filter.categoryId = id
+}
+
+/* ------------------------------ 字典 ------------------------------ */
+
+async function loadDict() {
+  dictState.value = 'loading'
+  try {
+    await campus.ensureLoaded()
+    dictState.value = 'ready'
+  } catch {
+    // 字典挂了不等于列表挂了：关键词搜索仍然可用，属于能力降级
+    dictState.value = 'error'
+  }
+}
+
+/* ------------------------------ 触底加载 ------------------------------ */
+
+const sentinel = ref<HTMLElement | null>(null)
+let io: IntersectionObserver | null = null
+
 onMounted(async () => {
-  await campus.ensureLoaded()
-  // 必须先拿到用户资料，否则默认校区会因请求顺序不同而变成「不限校区」
-  await user.fetchMe().catch(() => undefined)
-  query.value.campusId = user.defaultCampusId
-  await load()
-  initializing.value = false
+  await loadDict()
+  await load(true)
+  ready = true
+
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMore()
+      },
+      { rootMargin: '240px' },
+    )
+    if (sentinel.value) io.observe(sentinel.value)
+  }
 })
 
-function toggleCompare(id: number) {
-  const ok = compare.toggle(id)
-  if (!ok) ElMessage.warning(`最多只能对比 ${compare.MAX} 件商品`)
-}
-
-function onFavorite(id: number) {
-  if (!user.isLoggedIn) {
-    router.push({ name: 'login', query: { redirect: '/' } })
-    return
-  }
-  ElMessage.success('已加入收藏')
-  void id
-}
+onBeforeUnmount(() => io?.disconnect())
 </script>
 
 <template>
   <div class="page">
-    <!-- 智能找物入口：与普通筛选并列，不是替代关系 -->
+    <!-- 搜索 + 智能找物入口：两个入口并列，普通搜索不能砍 -->
+    <div class="searchbar">
+      <input
+        v-model="keywordInput"
+        class="searchbar__input"
+        type="search"
+        placeholder="搜闲置：显示器、教材、台灯…"
+        aria-label="搜索商品"
+        @keyup.enter="search"
+      />
+      <button class="btn btn--primary searchbar__btn" type="button" @click="search">搜索</button>
+    </div>
+
     <router-link :to="{ name: 'agent' }" class="agent-entry">
       <div>
-        <p class="agent-entry__title">不想翻？试试智能找物</p>
-        <p class="agent-entry__desc">说说用途、预算和校区，帮你找真实在售的闲置</p>
+        <p class="agent-entry__title">不想翻？说说你要什么</p>
+        <p class="agent-entry__desc">用途 + 预算 + 校区，智能找物帮你挑在售的</p>
       </div>
       <span class="agent-entry__arrow">↗</span>
     </router-link>
 
-    <div class="filter card">
+    <!-- 字典挂了：不藏起来，明说「筛选不可用但还能搜」 -->
+    <StateBlock
+      v-if="dictState === 'error'"
+      class="dict-degrade"
+      state="degrade"
+      title="筛选条件暂时没加载出来"
+      desc="不影响浏览：上面的搜索框仍然可用，也可以直接看下面的在售列表。"
+      @retry="loadDict"
+    />
+
+    <section class="filter card">
       <div class="filter__row">
         <label class="field">
           <span class="field__label">校区</span>
-          <select v-model="query.campusId" class="select">
+          <select v-model="filter.campusId" class="select" :disabled="dictState !== 'ready'">
             <option :value="null">不限校区</option>
+            <!-- 选项来自 GET /campuses，后台加校区这里自动出现（AC-17） -->
             <option v-for="c in campus.options" :key="c.value" :value="c.value">{{ c.label }}</option>
           </select>
         </label>
 
-        <label class="field">
+        <label class="field field--price">
           <span class="field__label">价格上限</span>
-          <input v-model.number="query.priceMax" class="input" type="number" min="0" placeholder="不限" />
+          <input
+            v-model.number="filter.priceMax"
+            class="input"
+            type="number"
+            min="0"
+            inputmode="numeric"
+            placeholder="不限"
+          />
         </label>
 
         <label class="field field--switch">
-          <input v-model="query.supportMail" type="checkbox" />
+          <input v-model="filter.supportMail" type="checkbox" />
           <span>只看可邮寄</span>
-        </label>
-
-        <label class="field field--grow">
-          <span class="field__label">关键词</span>
-          <input v-model="query.keyword" class="input" type="search" placeholder="搜索你需要的闲置" @keyup.enter="load" />
         </label>
       </div>
 
       <div class="cats">
-        <button class="cat" :class="{ 'is-active': activeCategory === null }" type="button" @click="query.categoryId = null">
+        <button
+          class="cat"
+          :class="{ 'is-active': filter.categoryId === null }"
+          type="button"
+          @click="pickCategory(null)"
+        >
           全部
         </button>
         <button
-          v-for="c in campus.categories"
+          v-for="c in topCategories"
           :key="c.id"
           class="cat"
-          :class="{ 'is-active': activeCategory === c.id }"
+          :class="{ 'is-active': filter.categoryId === c.id }"
           type="button"
-          @click="query.categoryId = c.id"
+          :disabled="dictState !== 'ready'"
+          @click="pickCategory(c.id)"
         >
-          {{ c.name.split('/').pop()?.trim() }}
+          {{ c.name }}
         </button>
       </div>
-    </div>
+
+      <!-- 选中顶级类目后，展开它的子类（两级类目，别把子类和顶级平铺在一起） -->
+      <div v-if="childCategories.length" class="cats cats--child">
+        <button
+          v-for="c in childCategories"
+          :key="c.id"
+          class="cat cat--child"
+          :class="{ 'is-active': filter.categoryId === c.id }"
+          type="button"
+          @click="pickCategory(c.id)"
+        >
+          {{ c.name }}
+        </button>
+      </div>
+
+      <div v-if="activeCount" class="filter__foot">
+        <span class="muted">已选 {{ activeCount }} 个条件</span>
+        <button class="link" type="button" @click="clearAll">清空筛选</button>
+      </div>
+    </section>
 
     <div class="section-head">
-      <h2 class="section-head__title">新鲜闲置</h2>
-      <span class="muted">共 {{ total }} 件</span>
+      <h2 class="section-head__title">
+        {{ filter.keyword ? `“${filter.keyword}”的搜索结果` : '新鲜闲置' }}
+      </h2>
+      <span class="muted">{{ state === 'ready' ? `共 ${total} 件` : '' }}</span>
     </div>
 
-    <StateBlock v-if="state === 'loading'" state="loading" :rows="4" />
+    <StateBlock v-if="state === 'loading'" state="loading" :rows="3" />
+
+    <StateBlock v-else-if="state === 'error'" state="error" :desc="errorMsg" @retry="load(true)" />
 
     <StateBlock
-      v-else-if="state === 'error'"
-      state="error"
-      :desc="errorMsg"
-      @retry="load"
-    />
-
-    <StateBlock
-      v-else-if="!list.length"
+      v-else-if="!items.length"
       state="empty"
-      title="这个校区暂时没有在售商品"
-      desc="换个校区、关掉「只看可邮寄」，或者发布一条求购试试。"
+      :title="activeCount ? '这个条件下没有在售商品' : '集市里还没有商品'"
+      desc="条件收紧的时候最容易空。放宽一条，或者让智能助手按用途帮你找。"
     >
       <template #actions>
-        <button class="btn btn--ghost" type="button" @click="query.campusId = null">不限校区</button>
-        <button class="btn btn--ghost" type="button" @click="query.supportMail = false">关闭邮寄筛选</button>
-        <router-link class="btn btn--primary" :to="{ name: 'agent' }">让智能助手帮你找</router-link>
+        <button v-if="activeCount" class="btn btn--ghost" type="button" @click="clearAll">清空筛选</button>
+        <button v-if="filter.campusId" class="btn btn--ghost" type="button" @click="filter.campusId = null">
+          不限校区
+        </button>
+        <router-link class="btn btn--primary" :to="{ name: 'agent' }">让智能助手帮我找</router-link>
       </template>
     </StateBlock>
 
-    <div v-else class="grid">
-      <ProductCard
-        v-for="p in list"
-        :key="p.id"
-        :product="p"
-        :selected="compare.has(p.id)"
-        @favorite="onFavorite"
-        @toggle-compare="toggleCompare"
-      />
-    </div>
-
-    <!-- 对比悬浮条 -->
-    <div v-if="compare.count" class="compare-bar">
-      <span>已选 {{ compare.count }} / {{ compare.MAX }} 件</span>
-      <div class="compare-bar__actions">
-        <button class="btn btn--ghost" type="button" @click="compare.clear()">清空</button>
-        <button class="btn btn--primary" type="button" :disabled="!compare.canCompare" @click="router.push({ name: 'compare' })">
-          开始对比
-        </button>
+    <template v-else>
+      <div class="grid">
+        <ProductCard v-for="p in items" :key="p.id" :product="p" actions="view" />
       </div>
-    </div>
+
+      <!-- 触底自动加载 + 手动兜底按钮（部分环境拿不到 IntersectionObserver） -->
+      <div ref="sentinel" class="list-foot">
+        <span v-if="loadingMore" class="muted">加载中…</span>
+        <button v-else-if="hasMore" class="btn btn--ghost" type="button" @click="loadMore">
+          加载更多
+        </button>
+        <span v-else class="muted">没有更多了</span>
+      </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.searchbar {
+  display: flex;
+  gap: var(--space-8);
+  margin-bottom: var(--space-10);
+}
+
+.searchbar__input {
+  flex: 1;
+  height: 38px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--font-size-base);
+  font-family: inherit;
+  color: var(--color-text-1);
+}
+
+.searchbar__input::placeholder {
+  color: var(--color-text-4);
+}
+
+.searchbar__input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.searchbar__btn {
+  height: 38px;
+  padding: 0 var(--space-16);
+  border-radius: var(--radius-pill);
+}
+
 .agent-entry {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  margin-bottom: 12px;
-  border-radius: var(--radius-md);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-14);
+  margin-bottom: var(--space-10);
+  border-radius: var(--radius-lg);
   background: var(--color-primary-weak);
-  border: 1px solid var(--color-primary-weak);
 }
 
 .agent-entry__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
   color: var(--color-primary);
 }
 
 .agent-entry__desc {
-  margin: 2px 0 0;
-  font-size: 12px;
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
   color: var(--color-text-2);
 }
 
 .agent-entry__arrow {
   color: var(--color-primary);
-  font-size: 18px;
+  font-size: var(--font-size-2xl);
+}
+
+.dict-degrade {
+  margin-bottom: var(--space-10);
 }
 
 .filter {
-  padding: 14px 16px;
-  margin-bottom: 16px;
+  padding: var(--space-12) var(--space-14);
+  margin-bottom: var(--space-12);
 }
 
 .filter__row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-10);
   align-items: flex-end;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: var(--space-4);
+  font-size: var(--font-size-sm);
   color: var(--color-text-2);
 }
 
-.field--grow {
-  flex: 1;
-  min-width: 180px;
+.field--price {
+  width: 96px;
 }
 
 .field--switch {
   flex-direction: row;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   height: 34px;
   white-space: nowrap;
 }
@@ -255,13 +433,18 @@ function onFavorite(id: number) {
 .select,
 .input {
   height: 34px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  font-size: 13px;
+  font-size: var(--font-size-md);
   color: var(--color-text-1);
   font-family: inherit;
+}
+
+.select:disabled {
+  color: var(--color-text-4);
+  background: var(--color-surface-subtle);
 }
 
 .select:focus,
@@ -273,70 +456,87 @@ function onFavorite(id: number) {
 .cats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
+  gap: var(--space-6);
+  margin-top: var(--space-10);
+}
+
+.cats--child {
+  margin-top: var(--space-6);
+  padding-left: var(--space-10);
+  border-left: 2px solid var(--color-primary-weak);
 }
 
 .cat {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 14px;
+  height: 26px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   background: var(--color-surface-subtle);
   color: var(--color-text-2);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
+  font-family: inherit;
   cursor: pointer;
 }
 
 .cat.is-active {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
+}
+
+.cat:disabled {
+  color: var(--color-text-4);
+  cursor: not-allowed;
+}
+
+.cat--child {
+  background: var(--color-surface);
+}
+
+.filter__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-10);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
 }
 
 .section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-10);
 }
 
 .section-head__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-1);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-10);
 }
 
-.compare-bar {
-  position: sticky;
-  bottom: 12px;
-  margin-top: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  border: 1px solid var(--color-primary-weak);
-  box-shadow: 0 4px 16px rgba(20, 40, 34, 0.08);
-  font-size: 13px;
-}
-
-.compare-bar__actions {
-  display: flex;
-  gap: 8px;
-}
-
-@media (max-width: 768px) {
-  .compare-bar {
-    bottom: calc(var(--tabbar-h) + 8px);
-  }
+.list-foot {
+  display: grid;
+  place-items: center;
+  padding: var(--space-16) 0 var(--space-8);
+  font-size: var(--font-size-sm);
 }
 </style>
