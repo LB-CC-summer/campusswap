@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import StateBlock from '@/components/StateBlock.vue'
-import { applyTrade as applyTradeApi, createConversation, getProduct } from '@/api'
+import {
+  addFavorite,
+  applyTrade as applyTradeApi,
+  createConversation,
+  createReport,
+  getProduct,
+  removeFavorite,
+} from '@/api'
 import { ApiError } from '@/api/request'
 import { useCompareStore } from '@/stores/compare'
 import { useUserStore } from '@/stores/user'
-import { productStatusText, canTrade as canTradeByStatus } from '@/utils/status'
-import type { ProductDetail } from '@/types/api'
+import { productStatusText } from '@/utils/status'
+import { reportReasonText } from '@/types/api'
+import type { ProductDetail, ProductStatus, ReportReason } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,11 +29,10 @@ const product = ref<ProductDetail | null>(null)
 const activeImage = ref(0)
 const errMsg = ref('')
 
-/** 优先用后端下发的 isOwner（更权威），未提供时退回比对 seller.id */
+/** 优先用后端下发的 isOwner（更权威），未提供时退回比对卖家 id */
 const isOwner = computed(
   () => product.value?.isOwner ?? (!!product.value && user.user?.userId === product.value.seller.id),
 )
-const canTrade = computed(() => !!product.value && canTradeByStatus(product.value.status) && !isOwner.value)
 
 const priceText = computed(() => {
   const n = Number(product.value?.price ?? 0)
@@ -33,9 +40,60 @@ const priceText = computed(() => {
 })
 
 /**
- * attributes 只含卖家**已填**的键；缺失项由独立字段 missingFields 表达（v1.6 裁决）。
- * 这里把两者合并成一张表：已填的正常显示，缺失的渲染成「未填写」灰字。
+ * 四种商品状态各一版（走查记录对详情页的硬要求）：
+ * 在售 / 已预订 / 已售出 / 已下架，用四套标签配色 + 一句说明条，
+ * 而不是只靠一个角标让用户自己猜「还能不能买」。
  */
+const STATUS_VIEW: Record<ProductStatus, { cls: string; tip: string }> = {
+  draft: { cls: 'tag', tip: '这是你还没发布的草稿，只有你自己能看见。' },
+  on_sale: { cls: 'tag--sale', tip: '' },
+  reserved: {
+    cls: 'tag--booking',
+    tip: '已有同学申请并锁定这件商品，交易完成前不能再申请；有疑问可以先咨询卖家。',
+  },
+  sold: { cls: 'tag--sold', tip: '这件商品已经卖出，可以回集市看看同校区的其他闲置。' },
+  removed: { cls: 'tag--off', tip: '卖家已下架这件商品，暂时不打算出售。' },
+}
+
+const statusView = computed(() => STATUS_VIEW[product.value?.status ?? 'on_sale'])
+
+/** 主按钮文案随状态变化，别让已售出的商品还摆着「申请交易」 */
+const primaryAction = computed(() => {
+  const p = product.value
+  if (!p) return { text: '申请交易', disabled: true }
+  if (isOwner.value) {
+    return p.status === 'draft'
+      ? { text: '草稿未发布', disabled: true }
+      : { text: '这是我发布的商品', disabled: true }
+  }
+  switch (p.status) {
+    case 'on_sale':
+      return { text: '申请交易', disabled: false }
+    case 'reserved':
+      return { text: '已被他人预订', disabled: true }
+    case 'sold':
+      return { text: '已售出', disabled: true }
+    case 'removed':
+      return { text: '已下架', disabled: true }
+    default:
+      return { text: '暂不可交易', disabled: true }
+  }
+})
+
+/**
+ * 「咨询卖家」的能力降级：后端用 canContact 一次性表达
+ * 「非本人 + 商品未结束 + 未被拉黑 + 未被禁用」，前端不要自己拼条件。
+ */
+const consultDisabled = computed(() => !product.value?.canContact)
+const consultHint = computed(() => {
+  if (!product.value) return ''
+  if (isOwner.value) return '' // 自己的商品不渲染咨询按钮，也就无需解释
+  if (product.value.canContact) return ''
+  if (product.value.status === 'sold' || product.value.status === 'removed')
+    return '商品已结束，无法发起咨询'
+  return '对方暂不接收消息'
+})
+
 const attrRows = computed(() => {
   const attrs = product.value?.attributes ?? {}
   const filled = Object.entries(attrs).map(([k, v]) => ({
@@ -51,7 +109,6 @@ const attrRows = computed(() => {
   return [...filled, ...missing]
 })
 
-/** 履约方式：后端已推导好 deliveryModes，前端只做文案映射 */
 const deliveryText = computed(() => {
   const modes = product.value?.deliveryModes ?? []
   if (modes.includes('meetup') && modes.includes('mail')) return '可面交 · 可邮寄'
@@ -60,15 +117,22 @@ const deliveryText = computed(() => {
   return '未填写'
 })
 
-/** 图片列表（详情接口返回 {id,url,sortNo} 对象） */
-const imageUrls = computed(() =>
-  (product.value?.images ?? []).slice().sort((a, b) => a.sortNo - b.sortNo).map((i) => i.url),
-)
+/** 图片按 sortNo 排；detail 没图时退回列表封面，两者都没有则显示占位块 */
+const images = computed(() => {
+  const list = (product.value?.images ?? [])
+    .slice()
+    .sort((a, b) => a.sortNo - b.sortNo)
+    .map((i) => i.url)
+    .filter(Boolean)
+  if (list.length) return list
+  return product.value?.coverUrl ? [product.value.coverUrl] : []
+})
 
 async function load() {
   state.value = 'loading'
   try {
     product.value = await getProduct(Number(route.params.id))
+    activeImage.value = 0
     state.value = 'ready'
   } catch (e) {
     if (e instanceof ApiError && e.code === 404) {
@@ -82,31 +146,81 @@ async function load() {
 
 onMounted(load)
 
+function goLogin() {
+  router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+
+/** 直接打开详情链接时没有上一页，退回集市而不是卡死 */
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.push({ name: 'market' })
+}
+
+/* ------------------------------- 收藏 ------------------------------- */
+
+const favLoading = ref(false)
+
+/**
+ * 乐观更新：先变色再发请求。
+ * 收藏是高频轻操作，等 300ms 才变色会让人以为没点上；失败再回滚。
+ */
+async function toggleFavorite() {
+  const p = product.value
+  if (!p) return
+  if (!user.isLoggedIn) return goLogin()
+  if (favLoading.value) return
+
+  const next = !p.isFavorited
+  p.isFavorited = next
+  favLoading.value = true
+  try {
+    if (next) {
+      await addFavorite(p.id)
+      ElMessage.success('已收藏，可在「我的」里查看')
+    } else {
+      await removeFavorite(p.id)
+      ElMessage.success('已取消收藏')
+    }
+  } catch (e) {
+    p.isFavorited = !next
+    ElMessage.error(e instanceof Error ? e.message : '操作失败，请重试')
+  } finally {
+    favLoading.value = false
+  }
+}
+
+/* ------------------------------- 咨询 ------------------------------- */
+
 async function consult() {
-  if (!user.isLoggedIn) {
-    router.push({ name: 'login', query: { redirect: route.fullPath } })
+  const p = product.value
+  if (!p) return
+  if (!user.isLoggedIn) return goLogin()
+  if (!p.canContact) {
+    ElMessage.warning(consultHint.value || '当前无法发起咨询')
     return
   }
   try {
-    const conv = await createConversation(product.value!.id)
+    const conv = await createConversation(p.id)
     router.push({ name: 'chat', params: { conversationId: conv.id } })
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '无法发起会话')
   }
 }
 
+/* ------------------------------- 申请交易 ----------------------------- */
+
 /**
- * 申请交易：v1.6 为「先到先得」，成功即 confirmed、商品转 reserved。
- * 409 要靠 bizCode 区分：PRODUCT_LOCKED（被别人抢）/ ORDER_DUPLICATED（自己重复提交）。
+ * 先到先得：成功即 confirmed、商品转 reserved。
+ * 409 靠 bizCode 区分：PRODUCT_LOCKED（被别人抢）/ ORDER_DUPLICATED（自己重复提交）。
  */
 async function applyTrade() {
-  if (!user.isLoggedIn) {
-    router.push({ name: 'login', query: { redirect: route.fullPath } })
-    return
-  }
-  if (!product.value) return
+  const p = product.value
+  if (!p) return
+  if (!user.isLoggedIn) return goLogin()
+  if (primaryAction.value.disabled) return
+
   try {
-    await applyTradeApi(product.value.id)
+    await applyTradeApi(p.id)
     ElMessage.success('申请成功，商品已为你锁定')
     // 锁定后要立刻刷新，让状态变成「已预订」、按钮置灰（AC-11）
     await load()
@@ -125,10 +239,63 @@ function toggleCompare() {
   const ok = compare.toggle(product.value.id)
   if (!ok) ElMessage.warning(`最多只能对比 ${compare.MAX} 件商品`)
 }
+
+/* ------------------------------- 举报 ------------------------------- */
+
+const reportOpen = ref(false)
+const reportReason = ref<ReportReason | ''>('')
+const reportDetail = ref('')
+const reportLoading = ref(false)
+
+const REASONS = Object.keys(reportReasonText) as ReportReason[]
+
+/** 弹层打开时锁住背景滚动：手机上不锁会出现「划弹层、页面跟着动」 */
+watch(reportOpen, (open) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+})
+onBeforeUnmount(() => {
+  document.body.style.overflow = ''
+})
+
+function openReport() {
+  if (!user.isLoggedIn) return goLogin()
+  reportReason.value = ''
+  reportDetail.value = ''
+  reportOpen.value = true
+}
+
+async function submitReport() {
+  const p = product.value
+  if (!p) return
+  if (!reportReason.value) {
+    ElMessage.warning('请先选择举报原因')
+    return
+  }
+  if (reportReason.value === 'other' && !reportDetail.value.trim()) {
+    ElMessage.warning('选择「其他」时请补充说明')
+    return
+  }
+
+  reportLoading.value = true
+  try {
+    await createReport({
+      targetType: 'product',
+      targetId: p.id,
+      reason: reportReason.value,
+      detail: reportDetail.value.trim() || undefined,
+    })
+    reportOpen.value = false
+    ElMessage.success('已提交，平台会在 1 个工作日内处理')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '提交失败，请稍后重试')
+  } finally {
+    reportLoading.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="page">
+  <div class="page detail">
     <StateBlock v-if="state === 'loading'" state="loading" :rows="3" />
 
     <StateBlock v-else-if="state === 'error'" state="error" :desc="errMsg" @retry="load" />
@@ -145,118 +312,246 @@ function toggleCompare() {
     </StateBlock>
 
     <template v-else-if="product">
-      <div class="detail">
-        <div class="gallery">
-          <img class="gallery__main" :src="imageUrls[activeImage] ?? product.coverUrl ?? ''" :alt="product.title" />
-          <div v-if="imageUrls.length > 1" class="gallery__thumbs">
-            <button
-              v-for="(img, i) in imageUrls"
-              :key="img"
-              class="gallery__thumb"
-              :class="{ 'is-active': i === activeImage }"
-              type="button"
-              @click="activeImage = i"
-            >
-              <img :src="img" alt="" />
-            </button>
-          </div>
-        </div>
+      <button class="back" type="button" @click="goBack">← 返回</button>
 
-        <div class="info">
-          <div class="info__price-row">
-            <span class="info__price">{{ priceText }}</span>
-            <span class="tag" :class="product.status === 'on_sale' ? 'tag--sale' : 'tag--booking'">
-              {{ productStatusText[product.status] }}
-            </span>
-            <button class="btn btn--ghost btn--sm" type="button" @click="toggleCompare">
-              {{ compare.has(product.id) ? '取消对比' : '加入对比' }}
-            </button>
-          </div>
+      <!-- 状态说明条：已预订 / 已售出 / 已下架 / 草稿 各一句，避免用户自行猜测 -->
+      <p v-if="statusView.tip" class="notice" :class="`notice--${product.status}`">
+        {{ statusView.tip }}
+      </p>
 
-          <h1 class="info__title">{{ product.title }}</h1>
+      <div class="gallery">
+        <img
+          v-if="images.length"
+          class="gallery__main"
+          :src="images[activeImage]"
+          :alt="product.title"
+        />
+        <div v-else class="gallery__empty">卖家未上传图片</div>
 
-          <div class="seller card">
-            <div class="seller__avatar">
-              <img v-if="product.seller.avatarUrl" :src="product.seller.avatarUrl" alt="" />
-            </div>
-            <div class="seller__meta">
-              <p class="seller__name">{{ product.seller.nickname }}</p>
-              <p class="seller__sub">
-                广东工业大学
-                <span v-if="product.seller.verified" class="tag tag--sale">已认证</span>
-              </p>
-            </div>
-            <button class="seller__report" type="button">举报</button>
-          </div>
-
-          <dl class="attrs card">
-            <div class="attrs__row">
-              <dt>分类</dt>
-              <dd>{{ product.category.name }}</dd>
-            </div>
-            <div class="attrs__row">
-              <dt>校区</dt>
-              <dd>{{ product.campusName }}</dd>
-            </div>
-            <div class="attrs__row">
-              <dt>交易</dt>
-              <dd>{{ deliveryText }}</dd>
-            </div>
-            <div v-for="a in attrRows" :key="a.label" class="attrs__row">
-              <dt>{{ a.label }}</dt>
-              <dd :class="{ 'is-missing': a.missing }">{{ a.value }}</dd>
-            </div>
-          </dl>
-
-          <section class="desc">
-            <h2>闲置介绍</h2>
-            <p>{{ product.description ?? '卖家没有填写介绍' }}</p>
-          </section>
-
-          <!-- 隐私与安全提示：需求文档 7.9.5 要求常驻详情页 -->
-          <aside class="safety">
-            <p class="safety__title">站内沟通，见物后再确认完成</p>
-            <p class="safety__desc">不公开手机号、微信号或精确地址。校区须一致；面交建议选校内公共区域。</p>
-          </aside>
-
-          <div class="actions">
-            <button class="btn btn--ghost" type="button">收藏</button>
-            <button class="btn btn--ghost" type="button" @click="consult">咨询卖家</button>
-            <button class="btn btn--primary" type="button" :disabled="!canTrade" @click="applyTrade">
-              {{ product.status === 'reserved' ? '已被他人预订' : isOwner ? '这是我发布的商品' : '申请交易' }}
-            </button>
-          </div>
+        <div v-if="images.length > 1" class="gallery__thumbs">
+          <button
+            v-for="(img, i) in images"
+            :key="img"
+            class="gallery__thumb"
+            :class="{ 'is-active': i === activeImage }"
+            type="button"
+            :aria-label="`第 ${i + 1} 张图片`"
+            @click="activeImage = i"
+          >
+            <img :src="img" alt="" />
+          </button>
         </div>
       </div>
+
+      <div class="price-row">
+        <span class="price">{{ priceText }}</span>
+        <span class="tag" :class="statusView.cls">{{ productStatusText[product.status] }}</span>
+        <span class="views">{{ product.viewCount ?? 0 }} 人看过</span>
+      </div>
+
+      <h1 class="title">{{ product.title }}</h1>
+
+      <div class="seller card">
+        <div class="seller__avatar">
+          <img v-if="product.seller.avatarUrl" :src="product.seller.avatarUrl" alt="" />
+        </div>
+        <div class="seller__meta">
+          <p class="seller__name">{{ product.seller.nickname }}</p>
+          <p class="seller__sub">
+            广东工业大学
+            <span v-if="product.seller.verified" class="tag tag--sale">已认证</span>
+          </p>
+        </div>
+        <button v-if="!isOwner" class="seller__report" type="button" @click="openReport">举报</button>
+      </div>
+
+      <dl class="attrs card">
+        <div class="attrs__row">
+          <dt>分类</dt>
+          <dd>{{ product.category.name }}<span class="attrs__hint">属性随分类变化</span></dd>
+        </div>
+        <div class="attrs__row">
+          <dt>校区</dt>
+          <dd>{{ product.campus?.name || product.campusName || '未填写' }}</dd>
+        </div>
+        <div class="attrs__row">
+          <dt>交易</dt>
+          <dd>{{ deliveryText }}</dd>
+        </div>
+        <div v-for="a in attrRows" :key="a.label" class="attrs__row">
+          <dt>{{ a.label }}</dt>
+          <dd :class="{ 'is-missing': a.missing }">{{ a.value }}</dd>
+        </div>
+      </dl>
+
+      <section class="desc">
+        <h2>闲置介绍</h2>
+        <p>{{ product.description ?? '卖家没有填写介绍' }}</p>
+      </section>
+
+      <!-- 隐私与安全提示：需求文档 7.9.5 要求常驻详情页 -->
+      <aside class="safety">
+        <p class="safety__title">站内沟通，见物后再确认完成</p>
+        <p class="safety__desc">不公开手机号、微信号或精确地址。校区须一致；面交建议选校内公共区域。</p>
+      </aside>
+
+      <!-- 对比入口放在末尾，不占主操作区（对比页已下线，只保留轻入口） -->
+      <button class="compare-link" type="button" @click="toggleCompare">
+        {{ compare.has(product.id) ? '取消对比' : '加入对比' }}
+      </button>
+
+      <p v-if="consultHint" class="hint">{{ consultHint }}</p>
+
+      <div class="bar">
+        <!-- 自己的商品不显示收藏：收藏自己发的东西没有意义 -->
+        <button
+          v-if="!isOwner"
+          class="bar__fav"
+          :class="{ 'is-on': product.isFavorited }"
+          type="button"
+          :disabled="favLoading"
+          @click="toggleFavorite"
+        >
+          <span class="bar__fav-icon">{{ product.isFavorited ? '★' : '☆' }}</span>
+          {{ product.isFavorited ? '已收藏' : '收藏' }}
+        </button>
+        <button
+          v-if="!isOwner"
+          class="btn btn--ghost bar__consult"
+          type="button"
+          :disabled="consultDisabled"
+          @click="consult"
+        >
+          咨询卖家
+        </button>
+        <button
+          class="btn btn--primary bar__primary"
+          type="button"
+          :disabled="primaryAction.disabled"
+          @click="applyTrade"
+        >
+          {{ primaryAction.text }}
+        </button>
+      </div>
+
+      <!-- 举报弹层 -->
+      <Teleport to="body">
+        <div v-if="reportOpen" class="mask" @click.self="reportOpen = false">
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="举报商品">
+            <div class="sheet__head">
+              <h2 class="sheet__title">举报商品</h2>
+              <button class="sheet__close" type="button" aria-label="关闭" @click="reportOpen = false">
+                ×
+              </button>
+            </div>
+            <p class="sheet__sub">举报后平台会核实，处理结果不对外公开举报人。</p>
+
+            <div class="reasons">
+              <label v-for="r in REASONS" :key="r" class="reason">
+                <input v-model="reportReason" type="radio" name="report-reason" :value="r" />
+                <span>{{ reportReasonText[r] }}</span>
+              </label>
+            </div>
+
+            <textarea
+              v-model="reportDetail"
+              class="sheet__textarea"
+              rows="3"
+              maxlength="200"
+              :placeholder="reportReason === 'other' ? '请说明具体问题（必填）' : '补充说明（选填，200 字以内）'"
+            />
+
+            <div class="sheet__actions">
+              <button class="btn btn--ghost" type="button" @click="reportOpen = false">取消</button>
+              <button class="btn btn--primary" type="button" :disabled="reportLoading" @click="submitReport">
+                {{ reportLoading ? '提交中…' : '提交举报' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Teleport>
+
     </template>
   </div>
 </template>
 
 <style scoped>
 .detail {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) 1.2fr;
-  gap: 20px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.back {
+  align-self: flex-start;
+  margin-bottom: calc(var(--space-4) * -1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-3);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+/* ---------- 状态说明条 ---------- */
+.notice {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.notice--reserved {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+
+.notice--sold,
+.notice--removed {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-2);
+}
+
+.notice--draft {
+  background: var(--color-primary-weak);
+  color: var(--color-primary);
+}
+
+/* ---------- 图片 ---------- */
+.gallery__main,
+.gallery__empty {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-subtle);
 }
 
 .gallery__main {
-  width: 100%;
-  border-radius: var(--radius-md);
-  aspect-ratio: 4 / 3;
+  display: block;
   object-fit: cover;
-  background: var(--color-surface-subtle);
+}
+
+.gallery__empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-4);
+  font-size: var(--font-size-sm);
 }
 
 .gallery__thumbs {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  overflow-x: auto;
+  padding-bottom: 2px;
 }
 
 .gallery__thumb {
-  width: 56px;
-  height: 56px;
+  flex: none;
+  width: 52px;
+  height: 52px;
   padding: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -275,42 +570,46 @@ function toggleCompare() {
   object-fit: cover;
 }
 
-.info {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.info__price-row {
+/* ---------- 价格与标题 ---------- */
+.price-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-8);
 }
 
-.info__price {
-  font-size: 24px;
+.price {
+  font-size: var(--font-size-4xl);
+  font-weight: var(--font-weight-bold);
   color: var(--color-danger);
-  font-weight: 500;
 }
 
-.info__title {
+.views {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-4);
+}
+
+.title {
   margin: 0;
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.35;
+  color: var(--color-text-1);
 }
 
+/* ---------- 卖家 ---------- */
 .seller {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
 }
 
 .seller__avatar {
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  flex: none;
+  border-radius: var(--radius-circle);
   overflow: hidden;
   background: var(--color-surface-subtle);
 }
@@ -321,18 +620,23 @@ function toggleCompare() {
   object-fit: cover;
 }
 
+.seller__meta {
+  min-width: 0;
+}
+
 .seller__name {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-base);
+  color: var(--color-text-1);
 }
 
 .seller__sub {
   margin: 0;
-  font-size: 12px;
-  color: var(--color-text-3);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-3);
 }
 
 .seller__report {
@@ -340,21 +644,22 @@ function toggleCompare() {
   border: 0;
   background: none;
   color: var(--color-text-3);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 
+/* ---------- 属性表 ---------- */
 .attrs {
   margin: 0;
-  padding: 6px 12px;
+  padding: 4px var(--space-12);
 }
 
 .attrs__row {
   display: flex;
-  gap: 12px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
+  gap: var(--space-12);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-md);
 }
 
 .attrs__row:last-child {
@@ -362,68 +667,225 @@ function toggleCompare() {
 }
 
 .attrs__row dt {
-  width: 66px;
+  width: 62px;
   flex: none;
   color: var(--color-text-3);
 }
 
 .attrs__row dd {
   margin: 0;
+  color: var(--color-text-1);
 }
 
 .attrs__row dd.is-missing {
-  color: var(--color-text-3);
+  color: var(--color-text-4);
 }
 
+.attrs__hint {
+  margin-left: var(--space-6);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-4);
+}
+
+/* ---------- 介绍与安全提示 ---------- */
 .desc h2 {
-  margin: 0 0 4px;
-  font-size: 14px;
-  font-weight: 500;
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-1);
 }
 
 .desc p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-md);
   color: var(--color-text-2);
-  line-height: 1.7;
+  line-height: 1.75;
+  white-space: pre-wrap;
 }
 
 .safety {
-  padding: 12px 14px;
+  padding: var(--space-12) var(--space-14);
   border-radius: var(--radius-md);
   background: var(--color-primary-weak);
-  border: 1px solid var(--color-primary-weak);
 }
 
 .safety__title {
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
   color: var(--color-primary);
 }
 
 .safety__desc {
-  margin: 2px 0 0;
-  font-size: 12px;
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
   color: var(--color-text-2);
+  line-height: 1.6;
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
+.hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-3);
+  text-align: center;
+}
+
+/* ---------- 底部操作栏（吸附在 tab 栏上方） ---------- */
+.bar {
   position: sticky;
-  bottom: 0;
-  padding: 10px 0;
-  background: linear-gradient(transparent, var(--color-bg-page) 30%);
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  z-index: var(--z-fab);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  /* 通栏：抵消 .page 的左右内边距（--padding-page 左右 = 20px） */
+  margin: 0 calc(var(--space-20) * -1);
+  padding: var(--space-10) var(--space-20);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
 }
 
-.actions .btn {
+.bar__fav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  padding: 0 var(--space-6);
+  border: 0;
+  background: none;
+  color: var(--color-text-3);
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+
+.bar__fav.is-on {
+  color: var(--color-warning-fg);
+}
+
+.bar__fav-icon {
+  font-size: var(--font-size-xl);
+  line-height: 1;
+}
+
+.bar__consult {
+  flex: none;
+  padding: 0 var(--space-14);
+  height: 38px;
+}
+
+.bar__primary {
   flex: 1;
+  height: 38px;
 }
 
-@media (max-width: 820px) {
-  .detail {
-    grid-template-columns: 1fr;
-  }
+/* ---------- 举报弹层 ---------- */
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-mask);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 40%);
+}
+
+.sheet {
+  width: 100%;
+  max-width: var(--layout-max-width);
+  z-index: var(--z-dialog);
+  padding: var(--space-16) var(--space-20) calc(var(--space-20) + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-1);
+}
+
+.sheet__close {
+  border: 0;
+  background: none;
+  font-size: var(--font-size-3xl);
+  line-height: 1;
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+
+.sheet__sub {
+  margin: var(--space-4) 0 var(--space-12);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-3);
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+  font-size: var(--font-size-md);
+  color: var(--color-text-1);
+  cursor: pointer;
+}
+
+.reason input {
+  accent-color: var(--color-primary);
+}
+
+.sheet__textarea {
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-1);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+  resize: none;
+}
+
+.sheet__textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.sheet__actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-top: var(--space-14);
+}
+
+.sheet__actions .btn {
+  flex: 1;
+  height: 40px;
+}
+
+/* ---------- 对比轻入口 ---------- */
+.compare-link {
+  align-self: center;
+  margin: calc(var(--space-8) * -1) 0 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-3);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  cursor: pointer;
 }
 </style>

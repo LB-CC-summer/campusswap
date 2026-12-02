@@ -6,6 +6,7 @@
  * 想连真实后端时在 .env.local 写 VITE_USE_MOCK=0。
  */
 import { request, toPaged, ApiError } from './request'
+import { getToken } from '@/utils/token'
 import { ApiCode, AuthBizCode } from '@/types/api'
 import type {
   AgentReply,
@@ -21,6 +22,7 @@ import type {
   ProductListItem,
   ProductQuery,
   RegisterPayload,
+  ReportPayload,
   Trade,
   TradeApplyResult,
 } from '@/types/api'
@@ -76,7 +78,11 @@ export function getCategories(): Promise<Category[]> {
 const SCHOOL_MAIL = /^[\w.+-]+@(mail2\.)?gdut\.edu\.cn$/i
 
 export function getMe(): Promise<CurrentUser> {
-  if (USE_MOCK) return delay(mockMe)
+  if (USE_MOCK) {
+    // 与真实后端一致：没令牌就是 401，不能凭 Mock 把游客当成已登录
+    if (!getToken()) return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '未登录'))
+    return delay(mockMe)
+  }
   return request<CurrentUser>({ url: '/users/me', method: 'GET' })
 }
 
@@ -170,9 +176,56 @@ export function getProduct(id: number): Promise<ProductDetail> {
   if (USE_MOCK) {
     const found = mockProducts.find((p) => p.id === id)
     if (!found) return Promise.reject(new ApiError(ApiCode.NOT_FOUND, '商品不存在或已下架'))
-    return delay(found)
+    // isFavorited / isOwner 都由后端按当前用户算。Mock 用内存集合 + 登录态模拟，
+    // 否则未登录点开自己的商品也会显示「这是我发布的商品」。
+    const loggedIn = !!getToken()
+    return delay({
+      ...found,
+      isFavorited: mockFavoriteIds.has(id),
+      isOwner: found.isOwner && loggedIn,
+    })
   }
   return request<ProductDetail>({ url: `/products/${id}`, method: 'GET' })
+}
+
+/* ------------------------------ 收藏 / 举报 ----------------------------- */
+
+/**
+ * Mock 收藏只存内存，刷新页面回到初始值。
+ * 真实接口契约未冻结：按 REST 惯例用 `POST /favorites` + `DELETE /favorites/{productId}`，
+ * 若后端最终改成 `POST /products/{id}/favorite`，改这两个函数即可，页面不动。
+ */
+const mockFavoriteIds = new Set<number>(
+  mockProducts.filter((p) => p.isFavorited).map((p) => p.id),
+)
+
+export function addFavorite(productId: number): Promise<void> {
+  if (USE_MOCK) {
+    mockFavoriteIds.add(productId)
+    return delay(undefined, 260)
+  }
+  return request<void>({ url: '/favorites', method: 'POST', data: { productId } })
+}
+
+export function removeFavorite(productId: number): Promise<void> {
+  if (USE_MOCK) {
+    mockFavoriteIds.delete(productId)
+    return delay(undefined, 260)
+  }
+  return request<void>({ url: `/favorites/${productId}`, method: 'DELETE' })
+}
+
+/**
+ * 举报商品（需求文档 11.3：`POST /api/reports`）。
+ * 「其他」必须写补充说明，否则后台无从处理——这条前端先挡，后端也要校验。
+ */
+export function createReport(payload: ReportPayload): Promise<void> {
+  if (USE_MOCK) {
+    if (payload.reason === 'other' && !payload.detail?.trim())
+      return Promise.reject(new ApiError(ApiCode.UNPROCESSABLE, '选择「其他」时请补充说明'))
+    return delay(undefined, 420)
+  }
+  return request<void>({ url: '/reports', method: 'POST', data: payload })
 }
 
 export function createProduct(payload: Partial<ProductDetail>): Promise<ProductDetail> {

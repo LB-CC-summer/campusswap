@@ -123,6 +123,31 @@ export interface ProductImage {
   sortNo: number
 }
 
+/* ------------------------------- 举报 ------------------------------- */
+
+/**
+ * 举报原因。与后台「举报处理」的五档筛选一一对应，
+ * 后端存字符串，前端不传中文，避免后台再翻译一次。
+ */
+export type ReportReason = 'fake_info' | 'banned_item' | 'price_fraud' | 'harassment' | 'other'
+
+export const reportReasonText: Record<ReportReason, string> = {
+  fake_info: '虚假信息：商品不存在、图文不符',
+  banned_item: '违禁物品：违禁品、危险品',
+  price_fraud: '价格欺诈：诱导加价、私下转账',
+  harassment: '骚扰辱骂：言语攻击、恶意骚扰',
+  other: '其他问题',
+}
+
+/** `POST /api/reports`；本期只支持举报商品 */
+export interface ReportPayload {
+  targetType: 'product'
+  targetId: number
+  reason: ReportReason
+  /** 选填补充说明，后端限 200 字，前端同步限长 */
+  detail?: string
+}
+
 /** 详情：在列表字段基础上扩展（契约第 3 节） */
 export interface ProductDetail extends ProductListItem {
   description: string | null
