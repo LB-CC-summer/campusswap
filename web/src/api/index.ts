@@ -161,6 +161,15 @@ export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>
           p.title.toLowerCase().includes(kw) || (p.description ?? '').toLowerCase().includes(kw),
       )
     }
+    // 排序口径与契约一致：latest / price_asc / price_desc / popular
+    const sort = query.sort ?? 'latest'
+    rows = rows.sort((a, b) => {
+      if (sort === 'price_asc') return Number(a.price) - Number(b.price)
+      if (sort === 'price_desc') return Number(b.price) - Number(a.price)
+      if (sort === 'popular') return (b.viewCount ?? 0) - (a.viewCount ?? 0)
+      return new Date(b.publishedAt ?? 0).getTime() - new Date(a.publishedAt ?? 0).getTime()
+    })
+
     const page = query.page ?? 1
     const pageSize = query.pageSize ?? 20
     const start = (page - 1) * pageSize

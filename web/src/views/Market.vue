@@ -40,7 +40,16 @@ const filter = reactive({
   campusId: null as number | null,
   priceMax: null as number | null,
   supportMail: false,
+  /** 排序：最新 / 价格升 / 价格降 / 最多浏览，取值与契约一致 */
+  sort: 'latest' as NonNullable<ProductQuery['sort']>,
 })
+
+const SORT_OPTIONS = [
+  { value: 'latest', label: '最新发布' },
+  { value: 'price_asc', label: '价格从低到高' },
+  { value: 'price_desc', label: '价格从高到低' },
+  { value: 'popular', label: '最多浏览' },
+] as const
 /** 输入框与已生效关键词分开：敲一半就请求会让列表乱闪 */
 const keywordInput = ref('')
 
@@ -77,7 +86,7 @@ function buildQuery(p: number): ProductQuery {
     campusId: filter.campusId,
     priceMax: filter.priceMax,
     supportMail: filter.supportMail || undefined,
-    sort: 'latest',
+    sort: filter.sort,
     page: p,
     pageSize: PAGE_SIZE,
   }
@@ -119,7 +128,7 @@ function loadMore() {
 let ready = false
 let debounceTimer: number | undefined
 watch(
-  () => [filter.campusId, filter.categoryId, filter.priceMax, filter.supportMail],
+  () => [filter.campusId, filter.categoryId, filter.priceMax, filter.supportMail, filter.sort],
   () => {
     if (!ready) return
     // 价格是输入框，逐字符触发会打一串请求；250ms 内合并成一次
@@ -138,6 +147,7 @@ function clearAll() {
   filter.categoryId = null
   filter.priceMax = null
   filter.supportMail = false
+  filter.sort = 'latest'
   filter.keyword = ''
   keywordInput.value = ''
   void load(true)
@@ -292,7 +302,12 @@ onBeforeUnmount(() => io?.disconnect())
       <h2 class="section-head__title">
         {{ filter.keyword ? `“${filter.keyword}”的搜索结果` : '新鲜闲置' }}
       </h2>
-      <span class="muted">{{ state === 'ready' ? `共 ${total} 件` : '' }}</span>
+      <div class="section-head__right">
+        <span class="muted">{{ state === 'ready' ? `共 ${total} 件` : '' }}</span>
+        <select v-model="filter.sort" class="select select--sort" aria-label="排序方式">
+          <option v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
+      </div>
     </div>
 
     <StateBlock v-if="state === 'loading'" state="loading" :rows="3" />
@@ -525,6 +540,20 @@ onBeforeUnmount(() => io?.disconnect())
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-1);
+}
+
+.section-head__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* 排序比筛选常用且改动即时，做成小尺寸下拉，不占一整行 */
+.select--sort {
+  height: 28px;
+  padding: 0 var(--space-6);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-2);
 }
 
 .grid {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createProduct, getCampuses, getCategories } from '@/api'
@@ -34,6 +34,14 @@ const form = reactive({
 const currentCampus = computed(() => campuses.value.find((c) => c.id === form.campusId) ?? null)
 /** 跨市校区：只能邮寄，界面直接锁死开关并说明原因（AC-18） */
 const mailLocked = computed(() => currentCampus.value?.isCrossCity === true)
+
+/**
+ * 切到跨市校区要**真的把开关勾上**，不能只在提交时强制为 true——
+ * 否则界面上是「未勾选且灰掉」，说明文字却写「已自动勾选」，自相矛盾。
+ */
+watch(mailLocked, (locked) => {
+  if (locked) form.supportMail = true
+})
 
 onMounted(async () => {
   if (!user.isLoggedIn) {
@@ -153,6 +161,7 @@ async function submit() {
           rows="4"
           placeholder="成色、入手时间、有无配件、为什么出"
         />
+        <p class="field__hint">图片上传在 beta 阶段开放；本期把成色、配件写清楚，同样能成交。</p>
       </label>
 
       <button class="btn btn--primary btn--block" type="submit" :disabled="submitting">
