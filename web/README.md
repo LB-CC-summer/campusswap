@@ -54,7 +54,7 @@ web/
 | `/login` | `views/Login.vue` | F01 登录 / 注册 / 选校区 | **P0** |
 | `/` | `views/Market.vue` | F02 集市列表 + 三项筛选 | **P0** |
 | `/product/:id` | `views/ProductDetail.vue` | F05 商品详情 | **P0** |
-| `/publish` | `views/Publish.vue` | F06 发布闲置 | **P1** |
+| `/publish` | `views/Publish.vue` | F06 发布闲置（含图片上传，至少 1 张） | **P1** |
 | `/agent` | `views/Agent.vue` | 智能找物（先 SQL 版，再接模型） | **P1** |
 
 **找物页的三种「没有结果」要分清**，界面上长得不一样，别当成同一个 bug：
@@ -123,6 +123,19 @@ VITE_API_BASE=/api
 ```
 
 后端端口以《核心接口设计说明书》为准：`uvicorn --port 8080`，`vite.config.ts` 已把 `/api` 代理过去。
+
+**联调前对照这张表**（`VITE_USE_MOCK=0` 时真正会打到的接口）：
+
+| 接口 | 状态 | 前端表现 |
+|---|---|---|
+| `/auth/login`、`/auth/register`、`/users/me`、`/campuses`、`/categories` | 后端已实现 | 正常 |
+| `/products`（列表）、`/products/{id}`（详情） | 后端已实现 | 正常。列表默认返 `on_sale + reserved`（后端 `LISTABLE`），已预订卡有角标 |
+| `/products`（POST 发布）、`/upload` | 后端已实现 | 正常。**上架必须 ≥1 张图**，前端已设为必填，单张 ≤5MB、jpg/png/webp |
+| `/ai/search`（找物） | 后端未实现 | 404 按「能力暂不可用」走降级块，不报错、不白屏 |
+| `/favorites`、`/reports` | 后端未实现 | 不发请求，点击提示「beta 阶段开放」 |
+| `/trade/*`、`/conversation*`、`/message*` | 后端未实现、本期不做 | 详情页「立即购买 / 咨询卖家」只弹提示，不跳转 |
+
+图片上传是 multipart（字段名 `file`），返回值取 `data.url` 直接塞进发布的 `images` 数组；Mock 下用 `FileReader` 转 data URI，断网也能演示。
 
 **Mock 演示账号**（`VITE_USE_MOCK=1` 时有效）：
 `3224004307@mail2.gdut.edu.cn` / `gdut2026`（正常）；`3224004300@mail2.gdut.edu.cn` / `gdut2026`（已禁用，演示 403）。

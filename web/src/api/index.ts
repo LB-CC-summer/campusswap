@@ -45,19 +45,6 @@ const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== '0'
 const delay = <T>(value: T, ms = 260): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms))
 
-/** 智能发布草稿（AC-07） */
-export interface ListingDraft {
-  draftId: string
-  title: string
-  price: number
-  campusName: string
-  deliveryModes: ('meetup' | 'mail')[]
-  description: string
-  /** 智能体没拿到、需要卖家补的字段；前端以「未填写」高亮，不自动补全 */
-  missingFields: string[]
-  followUpQuestions: string[]
-}
-
 /* ------------------------------- 校区 ------------------------------- */
 
 /** AC-17：校区选项全部来自此接口，前端不硬编码 */
@@ -261,21 +248,37 @@ export function createReport(payload: ReportPayload): Promise<void> {
 }
 
 /**
- * 确认发布。
- * Mock 会**真的追加一条商品**并返回新 id——否则发布页跳详情会落到别人的商品上，
- * 演示时一眼穿帮（之前就是直接返回 mockProducts[0] 的 1024）。
+ * 发布商品。
+ * 字段对齐后端 `CreateProductIn`（server/modules/products/schemas.py）：
+ * 价格可传数字，后端统一转两位小数字符串；`images` 是上传接口返回的 url 数组。
+ *
+ * ⚠️ 后端规则：**上架必须至少 1 张图**（400「发布需要至少 1 张图片」），
+ * 所以发布页把图片设为必填，不能等后端报错再提示。
+ *
+ * Mock 会真的追加一条商品并返回新 id——否则发布页跳详情会落到别人的商品上。
  */
-export function createProduct(payload: Partial<ProductDetail>): Promise<ProductDetail> {
+export interface CreateProductPayload {
+  title: string
+  price: number | string
+  categoryId: number
+  campusId: number
+  description?: string | null
+  supportMail?: boolean
+  images?: string[]
+}
+
+export function createProduct(payload: CreateProductPayload): Promise<ProductDetail> {
   if (USE_MOCK) {
     const campus = mockCampuses.find((c) => c.id === payload.campusId) ?? mockCampuses[0]
     const category = mockCategories.find((c) => c.id === payload.categoryId) ?? mockCategories[0]
     const now = new Date().toISOString()
     const modes: ProductDetail['deliveryModes'] = payload.supportMail ? ['meetup', 'mail'] : ['meetup']
+    const urls = payload.images ?? []
     const created: ProductDetail = {
       id: Math.max(0, ...mockProducts.map((p) => p.id)) + 1,
-      title: payload.title ?? '未命名商品',
+      title: payload.title,
       price: Number(payload.price ?? 0),
-      coverUrl: null,
+      coverUrl: urls[0] ?? null,
       status: 'on_sale',
       campusId: campus.id,
       campusName: campus.name,
@@ -292,8 +295,9 @@ export function createProduct(payload: Partial<ProductDetail>): Promise<ProductD
       campus,
       category: { id: category.id, name: category.name },
       attributes: {},
+      // 有图就不再挂「实拍图缺失」，与后端 _missing_fields 的口径一致
       missingFields: ['成色'],
-      images: [],
+      images: urls.map((url, index) => ({ id: index + 1, url, sortNo: index })),
       isFavorited: false,
       isOwner: true,
       canContact: false,
@@ -306,20 +310,35 @@ export function createProduct(payload: Partial<ProductDetail>): Promise<ProductD
   return request<ProductDetail>({ url: '/products', method: 'POST', data: payload })
 }
 
-/** 智能发布：图片 + 一句话 → 追问 + 可编辑草稿（AC-07） */
-export function createListingDraft(payload: { images: string[]; text: string }): Promise<ListingDraft> {
-  if (USE_MOCK)
-    return delay({
-      draftId: 'd_mock_01',
-      title: '宿舍台灯转让',
-      price: 25,
-      campusName: '东风路校区',
-      deliveryModes: ['meetup'],
-      description: '台灯可以正常使用，带电源线，底座有轻微划痕。',
-      missingFields: ['是否支持邮寄'],
-      followUpQuestions: ['能正常使用吗？', '带电源线吗？', '有没有明显损坏？'],
+/* ------------------------------ 图片上传 ----------------------------- */
+
+/**
+ * 图片上传：`POST /api/upload`，multipart 字段名 `file`，返回 `{ url, path }`。
+ * 限 5MB、仅 jpg/png/webp（后端校验，前端也先挡一次，省一个来回）。
+ *
+ * Mock 用 FileReader 转 data URI：断网也能演示，刷新后仍在内存里。
+ */
+export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024
+export const UPLOAD_ACCEPT = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+
+export function uploadImage(file: File): Promise<string> {
+  if (USE_MOCK) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(new Error('图片读取失败，请重试'))
+      reader.readAsDataURL(file)
     })
-  return request<ListingDraft>({ url: '/listing-drafts', method: 'POST', data: payload })
+  }
+  const form = new FormData()
+  form.append('file', file)
+  // 不手动设 Content-Type，交给浏览器带 boundary
+  return request<{ url: string; path?: string }>({
+    url: '/upload',
+    method: 'POST',
+    data: form,
+    timeout: 20000,
+  }).then((res) => res.url)
 }
 
 /* ------------------------------ 智能找物 ----------------------------- */

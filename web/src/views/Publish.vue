@@ -2,15 +2,23 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { createProduct, getCampuses, getCategories } from '@/api'
+import {
+  createProduct,
+  getCampuses,
+  getCategories,
+  UPLOAD_ACCEPT,
+  UPLOAD_MAX_BYTES,
+  uploadImage,
+} from '@/api'
 import { useUserStore } from '@/stores/user'
 import type { Campus, Category } from '@/types/api'
 
 /**
  * F06 发布闲置
  * -----------------------------------------------------------------------------
- * 本期口径（Alpha 冲刺清单 3.4-7）：
- * - 类目联动、必填校验必须做；**图片上传有余量再做**，本期先不做。
+ * 本期口径：
+ * - **图片必填**：后端 `POST /api/products` 上架时校验「至少 1 张图片」，
+ *   前端必须同口径挡住，不能等提交后弹一个 400。
  * - AI 只产草稿、不直接上架（智能发布是 beta 阶段）。
  * - 跨市校区（isCrossCity）必须支持邮寄，否则冻结点会白跑一趟。
  */
@@ -21,6 +29,12 @@ const campuses = ref<Campus[]>([])
 const categories = ref<Category[]>([])
 const submitting = ref(false)
 const errors = reactive<Record<string, string>>({})
+
+/** 已上传成功的图片 url（顺序即展示顺序，第一张当封面） */
+const images = ref<string[]>([])
+const uploading = ref(0)
+const fileInput = ref<HTMLInputElement | null>(null)
+const MAX_IMAGES = 9
 
 const form = reactive({
   title: '',
@@ -58,6 +72,47 @@ onMounted(async () => {
   }
 })
 
+/**
+ * 选图上传：前端先按后端的规则挡一遍（格式、5MB、最多 9 张），
+ * 都不合格就不发请求——省一次往返，也避免 5 张里错 1 张时整批失败。
+ */
+function pickImages() {
+  fileInput.value?.click()
+}
+
+async function onFilesPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = Array.from(input.files ?? [])
+  input.value = '' // 清空，允许再次选中同一张
+
+  for (const file of picked) {
+    if (images.value.length >= MAX_IMAGES) {
+      ElMessage.warning(`最多上传 ${MAX_IMAGES} 张`)
+      break
+    }
+    if (!UPLOAD_ACCEPT.includes(file.type)) {
+      ElMessage.warning(`${file.name} 不是 jpg / png / webp，已跳过`)
+      continue
+    }
+    if (file.size > UPLOAD_MAX_BYTES) {
+      ElMessage.warning(`${file.name} 超过 5MB，已跳过`)
+      continue
+    }
+    uploading.value += 1
+    try {
+      images.value.push(await uploadImage(file))
+    } catch (e) {
+      ElMessage.error(e instanceof Error ? e.message : '图片上传失败，请重试')
+    } finally {
+      uploading.value -= 1
+    }
+  }
+}
+
+function removeImage(index: number) {
+  images.value.splice(index, 1)
+}
+
 function validate(): boolean {
   Object.keys(errors).forEach((k) => delete errors[k])
 
@@ -73,12 +128,18 @@ function validate(): boolean {
 
   if (!form.categoryId) errors.categoryId = '请选择分类'
   if (!form.campusId) errors.campusId = '请选择校区'
+  // 与后端一致：上架必须有图
+  if (!images.value.length && !uploading.value) errors.images = '至少上传 1 张实拍图'
 
   return Object.keys(errors).length === 0
 }
 
 async function submit() {
   if (submitting.value) return
+  if (uploading.value) {
+    ElMessage.warning('图片还在上传，稍等一下')
+    return
+  }
   if (!validate()) {
     ElMessage.warning('还有必填项没填完')
     return
@@ -89,10 +150,11 @@ async function submit() {
     const created = await createProduct({
       title: form.title.trim(),
       price: Number(form.price),
-      categoryId: form.categoryId ?? undefined,
-      campusId: form.campusId ?? undefined,
+      categoryId: form.categoryId as number,
+      campusId: form.campusId as number,
       description: form.description.trim() || null,
       supportMail: mailLocked.value ? true : form.supportMail,
+      images: images.value,
     })
     ElMessage.success('发布成功')
     router.replace({ name: 'product-detail', params: { id: created.id } })
@@ -153,6 +215,38 @@ async function submit() {
         <p v-else class="field__hint">不勾选即仅面交，建议约在公共区域当面验货。</p>
       </div>
 
+      <div class="field">
+        <span class="field__label">图片<em>*</em></span>
+        <div class="shots">
+          <div v-for="(url, i) in images" :key="`${url}-${i}`" class="shot">
+            <img :src="url" alt="商品图片" />
+            <button class="shot__del" type="button" aria-label="删除这张图片" @click="removeImage(i)">
+              ×
+            </button>
+          </div>
+          <button
+            v-if="images.length < MAX_IMAGES"
+            class="shot shot--add"
+            type="button"
+            :disabled="uploading > 0"
+            @click="pickImages"
+          >
+            <span class="shot__plus">＋</span>
+            <small>{{ uploading > 0 ? '上传中…' : '添加图片' }}</small>
+          </button>
+        </div>
+        <input
+          ref="fileInput"
+          class="shot__input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          @change="onFilesPicked"
+        />
+        <span v-if="errors.images" class="field__err">{{ errors.images }}</span>
+        <p class="field__hint">第一张作封面；最多 9 张，单张不超过 5MB，支持 jpg / png / webp。</p>
+      </div>
+
       <label class="field">
         <span class="field__label">描述</span>
         <textarea
@@ -161,11 +255,15 @@ async function submit() {
           rows="4"
           placeholder="成色、入手时间、有无配件、为什么出"
         />
-        <p class="field__hint">图片上传在 beta 阶段开放；本期把成色、配件写清楚，同样能成交。</p>
+        <p class="field__hint">写清成色与配件，能少一半来回问。标题和描述里不要留手机号、微信或 QQ。</p>
       </label>
 
-      <button class="btn btn--primary btn--block" type="submit" :disabled="submitting">
-        {{ submitting ? '发布中…' : '发布' }}
+      <button
+        class="btn btn--primary btn--block"
+        type="submit"
+        :disabled="submitting || uploading > 0"
+      >
+        {{ submitting ? '发布中…' : uploading > 0 ? '图片上传中…' : '发布' }}
       </button>
       <p class="form__note">发布后商品进入在售状态，可随时在详情页看到。</p>
     </form>
@@ -241,6 +339,75 @@ async function submit() {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-3);
+}
+
+/* ---------- 图片上传 ---------- */
+.shots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-8);
+}
+
+.shot {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg-page);
+}
+
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shot__del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-text-1);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-base);
+  line-height: 1;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.shot--add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-style: dashed;
+  background: var(--color-surface);
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+
+.shot--add:disabled {
+  cursor: progress;
+}
+
+.shot__plus {
+  font-size: var(--font-size-2xl);
+  line-height: 1;
+}
+
+.shot--add small {
+  font-size: var(--font-size-2xs);
+}
+
+.shot__input {
+  display: none;
 }
 
 .check {

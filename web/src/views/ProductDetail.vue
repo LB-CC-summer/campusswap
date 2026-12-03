@@ -5,7 +5,6 @@ import { ElMessage } from 'element-plus'
 import StateBlock from '@/components/StateBlock.vue'
 import {
   addFavorite,
-  createConversation,
   createReport,
   favoriteReady,
   getProduct,
@@ -84,15 +83,22 @@ const primaryAction = computed(() => {
 /**
  * 「咨询卖家」的能力降级：后端用 canContact 一次性表达
  * 「非本人 + 商品未结束 + 未被拉黑 + 未被禁用」，前端不要自己拼条件。
+ *
+ * 但**游客**的 canContact 恒为 false（后端要登录才算得出），不能因此把按钮禁掉、
+ * 还提示「对方暂不接收消息」——那是另一件事。游客点进去会提示登录。
  */
-const consultDisabled = computed(() => !product.value?.canContact)
+const consultDisabled = computed(() => {
+  const p = product.value
+  if (!p) return true
+  if (p.status === 'sold' || p.status === 'removed') return true
+  return user.isLoggedIn && !p.canContact
+})
 const consultHint = computed(() => {
-  if (!product.value) return ''
-  if (isOwner.value) return '' // 自己的商品不渲染咨询按钮，也就无需解释
-  if (product.value.canContact) return ''
-  if (product.value.status === 'sold' || product.value.status === 'removed')
-    return '商品已结束，无法发起咨询'
-  return '对方暂不接收消息'
+  const p = product.value
+  if (!p || isOwner.value) return '' // 自己的商品不渲染咨询按钮，也就无需解释
+  if (p.status === 'sold' || p.status === 'removed') return '商品已结束，无法发起咨询'
+  if (user.isLoggedIn && !p.canContact) return '对方暂不接收消息'
+  return ''
 })
 
 const attrRows = computed(() => {
@@ -199,20 +205,19 @@ async function toggleFavorite() {
 
 /* ------------------------------- 咨询 ------------------------------- */
 
-async function consult() {
-  const p = product.value
-  if (!p) return
-  if (!user.isLoggedIn) return goLogin()
-  if (!p.canContact) {
+/**
+ * 站内聊天不在本期范围（路由里没有 Chat 页），所以这里不能真跳转——
+ * 往一个不存在的路由 push 只会静默失败，用户点了没反应，比置灰还糟。
+ * 与「立即购买」同一口径：按钮保留，点击说明何时开放。
+ */
+function consult() {
+  if (!product.value) return
+  if (consultDisabled.value) {
     ElMessage.warning(consultHint.value || '当前无法发起咨询')
     return
   }
-  try {
-    const conv = await createConversation(p.id)
-    router.push({ name: 'chat', params: { conversationId: conv.id } })
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '无法发起会话')
-  }
+  if (!user.isLoggedIn) return goLogin()
+  ElMessage.info('站内聊天将在 beta 阶段开放')
 }
 
 /* ------------------------------- 立即购买 ----------------------------- */

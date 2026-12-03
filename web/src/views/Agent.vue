@@ -94,8 +94,10 @@ async function send(text?: string) {
      * 找物页对「服务端不可用」的口径比别的页宽：
      * 代理层连不上后端时返回的是 500，而不是 503，按 503 判会漏掉，
      * 结果只剩一个「重试」，用户不知道还能用普通筛选。
+     * 404 同样走降级：AI 接口还没上线时 FastAPI 回的是裸 404，
+     * 这属于「能力暂时没有」，不是「你请求写错了」。
      */
-    if (e instanceof ApiError && (e.isAgentUnavailable || e.code >= 500)) {
+    if (e instanceof ApiError && (e.isAgentUnavailable || e.code >= 500 || e.code === 404)) {
       state.value = 'degrade'
     } else {
       errorMsg.value = e instanceof Error ? e.message : '请求失败'
