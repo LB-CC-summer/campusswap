@@ -267,27 +267,77 @@ def case_06_me(ctx):
     return ok
 
 
-def case_07_create_product(ctx):
-    """7. 发布商品：建完能从详情读回，说明写库链路通。"""
-    body = {
+def case_07_upload_then_create(ctx):
+    """7. 上传图片 + 发布商品。
+
+    两步合一条，因为后端有硬规则：status=on_sale 时**必须至少 1 张图片**，
+    否则返回 400。没有图片就无法发布，上传和发布在业务上是一件事，拆开反而失真。
+    """
+    # ---- 7a 上传：用一张 1x1 的 PNG（67 字节），不依赖本地文件
+    png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+        b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    boundary = "----SmokeBoundary" + uuid.uuid4().hex
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="smoke.png"\r\n'
+        "Content-Type: image/png\r\n\r\n"
+    ).encode() + png + f"\r\n--{boundary}--\r\n".encode()
+
+    status, payload, _ = request(
+        ctx,
+        "POST",
+        "/api/upload",
+        body=body,
+        token=ctx.token,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    data = (payload or {}).get("data") or {}
+    image_url = data.get("url")
+
+    if status != 200 or not image_url:
+        record(
+            7,
+            "POST /api/upload + POST /api/products",
+            "上传返回图片 URL，随后发布成功",
+            f"上传失败：HTTP {status}",
+            False,
+            "图片上传不通，发布页就只能填文字；检查 /api/upload 与 uploads 目录权限",
+        )
+        return False
+
+    # ---- 7b 发布：带上刚刚上传的图片地址
+    prod = {
         "title": f"冒烟测试商品 {datetime.now().strftime('%H%M%S')}",
         "description": "自动化冒烟用例创建，可删除",
         "price": "88.00",
         "categoryId": 1,
         "campusId": ctx.campus_id,
         "supportMail": False,
+        "images": [image_url],
         "status": "on_sale",
     }
-    status, payload, _ = request(ctx, "POST", "/api/products", body, token=ctx.token)
+    status, payload, _ = request(ctx, "POST", "/api/products", prod, token=ctx.token)
     data = (payload or {}).get("data") or {}
     ctx.product_id = data.get("id") or data.get("productId")
+
     ok = status in (200, 201) and ctx.product_id is not None
+    note = ""
+    if status == 400:
+        code = biz_code(payload)
+        msg = (payload or {}).get("msg", "")
+        note = f"400/{code}：{msg}"
+        if code == "INVALID_PARAM" and "图片" in str(msg):
+            note += "（后端要求上架必须有图片，说明 7a 的 URL 没被接受）"
     record(
         7,
-        "POST /api/products",
-        "HTTP 200/201，返回商品 id",
+        "POST /api/upload + POST /api/products",
+        "上传返回 URL，发布返回商品 id",
         f"HTTP {status}，id={ctx.product_id}",
         ok,
+        note,
     )
     return ok
 
@@ -365,7 +415,7 @@ CASES = [
     case_04_register,
     case_05_login,
     case_06_me,
-    case_07_create_product,
+    case_07_upload_then_create,
     case_08_list_products,
     case_09_product_detail,
     case_10_unauthorized,
