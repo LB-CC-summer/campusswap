@@ -61,16 +61,38 @@
 
 | 日期 | 目标 | 通过/总数 | 失败项 | 执行人 |
 |---|---|---|---|---|
-| — | — | 未执行 | — | — |
+| 2026-12-04 | CI（MySQL 8.0 + uvicorn，GitHub Actions） | **10/10** | 无 | 廖炳程（CI 自动执行） |
 
-### 追加方式
+### 最近一次执行明细
 
-脚本跑完会把 10 行 markdown 表格直接打印出来（`--md` 参数），
-粘贴到下面这个区段即可，不用手抄：
+> 执行环境：GitHub Actions，`ubuntu-latest` + `mysql:8.0` service container，
+> 空库 + `db/seed.sql`，**不连线上库**。命令：`python tools/smoke_test.py --base http://127.0.0.1:8080 --md`
+> 对应提交：`23bcfab`
 
-```bash
-python3 tools/smoke_test.py --base https://你的域名 --md
-```
+| # | 用例 | 预期 | 实际 | 结论 | 备注 |
+|---|---|---|---|---|---|
+| 1 | GET /health | HTTP 200，外壳完整，data.db = "ok" | HTTP 200，db=ok | ✅ | — |
+| 2 | GET /api/campuses | HTTP 200，返回 5 个校区 | HTTP 200，5 条 | ✅ | — |
+| 3 | GET /api/categories | HTTP 200，至少 1 条 | HTTP 200，9 条 | ✅ | — |
+| 4 | POST /api/auth/register | HTTP 200，返回 userId | HTTP 200，userId=7 | ✅ | — |
+| 5 | POST /api/auth/login | HTTP 200，返回 token | HTTP 200，token 有 | ✅ | — |
+| 6 | GET /api/users/me | HTTP 200，userId 与注册一致，且不含 password | HTTP 200，userId=7 | ✅ | — |
+| 7 | POST /api/upload + POST /api/products | 上传返回 URL，发布返回商品 id | HTTP 200，id 已返回 | ✅ | 后端要求上架必须有图片 |
+| 8 | GET /api/products（带校区筛选） | HTTP 200，items 非空 | HTTP 200，5 条 | ✅ | — |
+| 9 | GET /api/products/{id} | HTTP 200，含 title 与 price | HTTP 200，字段齐全 | ✅ | — |
+| 10 | GET /api/users/me（不带 token） | HTTP 401，bizCode = "UNAUTHORIZED" | HTTP 401，bizCode=UNAUTHORIZED | ✅ | — |
+
+### 首轮失败记录（保留，说明冒烟确实在起作用）
+
+第一次跑 CI 时是 **8/10**，两条失败，各暴露一个真问题：
+
+| 失败项 | 现象 | 根因 | 处置 |
+|---|---|---|---|
+| 全部（服务起不来） | uvicorn 直接退出，`SettingsError: error parsing value for field "cors_origins"` | `server/.env.example` 里的 `CORS_ORIGINS=http://localhost:5173` 不是合法 JSON，而 pydantic-settings 2.x 会先把 `list[str]` 字段的 env 值当 JSON 解码，失败即抛错，且发生在 `import config` 那一刻 | **已修**（提交 `c5e54de`，加 `NoDecode`）。这是上线必炸的 bug，本地因为没写 `CORS_ORIGINS` 一直没暴露 |
+| S-07 发布商品 | HTTP 400，`INVALID_PARAM` | **不是 bug**：后端规则是「上架必须至少 1 张图片」，我的用例没带图片 | **改用例**（提交 `23bcfab`），第 7 条改为「先上传再发布」 |
+
+> 这两条都值得写进答辩：**冒烟的价值不在于它全绿，而在于它红的时候指向的是真问题。**
+> 第一条是上线必炸的配置 bug，第二条是用例本身写错——冒烟两种都抓到了，且没有混淆。
 
 <!-- 最近一次执行结果粘贴区（保持这个注释，方便找到） -->
 | # | 用例 | 预期 | 实际 | 结论 | 备注 |
@@ -93,14 +115,41 @@ python3 tools/smoke_test.py --base https://你的域名 --md
 
 这 10 条**没有**覆盖：
 
-- 图片上传（`POST /api/upload`）——需要真实图片文件，归联调用例
 - 商品状态流转与越权（`PATCH /api/products/{id}` 改他人商品）——归验收用例
 - 智能找物 `/api/ai/search` 及其降级——叶浚轩的场景抽测负责，见其 PR
 - 分页边界、并发抢单——压测与并发用例负责
+- 图片格式与体积边界（仅验了 1x1 PNG 能传通）——归联调用例
 
 > 写在这里是为了答辩被问"你们测试做得怎么样"时能如实回答：
 > **冒烟 10 条是准入检查，不是完整测试。** 完整测试的分层见
 > [`docs/alpha/perf.md`](perf.md) 与答辩 PPT 的测试章节。
+
+## 七、在 CI 里怎么跑
+
+每次推送 `develop`、或对 `develop` / `main` 提 PR，GitHub Actions 会自动：
+
+1. 起一个 `mysql:8.0` 服务容器
+2. 导入 `db/schema.sql` 与 `db/seed.sql`
+3. 启动 uvicorn
+4. 跑本套冒烟（`--md` 模式）
+5. 任一条失败 → job 变红，阻断合并
+
+配置见 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。
+**这一步是硬门禁**，不是提示：红了就说明这一版不能演示。
+
+### 本地先验一遍
+
+改冒烟用例时不必等 CI，仓库里带了一个假后端：
+
+```bash
+# 终端 1：起假后端（只用于验证脚本逻辑，不是真接口）
+python tools/fake_server.py 8765
+
+# 终端 2：跑冒烟
+python tools/smoke_test.py --base http://127.0.0.1:8765
+```
+
+假后端故意复刻了「上架必须有图片」这条规则，所以它能验证用例有没有写对。
 
 ---
 
