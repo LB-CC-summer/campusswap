@@ -260,7 +260,8 @@ CREATE TABLE chat_access_grant (
     GENERATED ALWAYS AS (IF(status = 'active', report_id, NULL)) STORED,
   UNIQUE KEY uk_active_grant (active_report_id, admin_id),
   KEY idx_report (report_id),
-  CONSTRAINT fk_grant_report FOREIGN KEY (report_id) REFERENCES report(id) ON DELETE CASCADE,
+  -- 注意：report_id 参与生成列 active_report_id，MySQL 不允许该外键用 CASCADE/SET NULL，只能 RESTRICT
+  CONSTRAINT fk_grant_report FOREIGN KEY (report_id) REFERENCES report(id) ON DELETE RESTRICT,
   CONSTRAINT fk_grant_admin  FOREIGN KEY (admin_id)  REFERENCES user(id)  ON DELETE RESTRICT,
   CONSTRAINT ck_grant_window CHECK (window_start < window_end)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='聊天片段查看授权（按次、限时、限范围）';
@@ -293,3 +294,4 @@ CREATE TABLE agent_session (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能体会话上下文';
 
 SET FOREIGN_KEY_CHECKS = 1;
+-- （注：内容由AI生成）
