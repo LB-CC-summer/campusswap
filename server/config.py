@@ -1,7 +1,8 @@
+from typing import Annotated
 from urllib.parse import quote_plus
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -17,14 +18,25 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 720
 
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # NoDecode 是必需的，不加会让服务起不来：
+    # pydantic-settings 2.x 对 list[str] 类型的字段，会先把 env 里的值当 JSON 解析，
+    # 解析失败再抛 SettingsError。而 .env 里写的是逗号分隔的
+    # `CORS_ORIGINS=http://localhost:5173`，不是合法 JSON（缺引号和方括号），
+    # 于是 import config 这一步就炸，uvicorn 根本没机会启动。
+    # NoDecode 关掉这层自动解码，把原始字符串交给下面的 validator 切分。
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_cors_origins(cls, value):
-        # 兼容逗号分隔写法；JSON 数组写法由 pydantic 直接解析
+        # 两种写法都支持：逗号分隔（.env 里用）、JSON 数组（程序里用）
         if isinstance(value, str):
-            return [item.strip() for item in value.split(",") if item.strip()]
+            text = value.strip()
+            if text.startswith("["):
+                import json
+
+                return json.loads(text)
+            return [item.strip() for item in text.split(",") if item.strip()]
         return value
 
     @property
@@ -39,4 +51,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-#（注：内容由AI生成）
