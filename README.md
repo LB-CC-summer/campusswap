@@ -60,7 +60,7 @@
 | 数据库 | MySQL 8.0（生成列 + 唯一索引承担交易并发唯一性） |
 | 实时消息 | WebSocket |
 | 智能体 | 自建工具层 + 外部大模型 API（不依赖第三方编排平台） |
-| 部署 | 单台云服务器 + Nginx + Docker Compose |
+| 部署 | 单台云服务器 + Nginx + systemd（宿主机直装） |
 
 ---
 
@@ -76,57 +76,62 @@
 
 本章节面向想在自己机器上跑起来的人，以及负责部署的成员。部署图见 [`docs/uml/09-deployment.png`](docs/uml/09-deployment.png)。
 
+> **部署请直接看 [`deploy/README.md`](deploy/README.md)**。那一份是运维手册，
+> 含首次部署、日常发版、故障对照表与上线检查清单。本节只留最少的信息。
+
 ### 环境要求
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Python | 3.10+ | 后端运行环境 |
-| MySQL | 8.0.16+ | 低于此版本不支持生成列上的函数索引 |
-| Node.js | 18+ | 仅前端需要 |
-| Docker + Docker Compose | 20.10+ / v2 | 生产部署方式 |
+| MySQL | **8.0.16+** | 硬门槛：低于此版本不支持生成列上的函数索引 |
+| Node.js | 18+ | 仅前端构建需要 |
+| Nginx | 任意稳定版 | 生产部署方式（宿主机直装，不用容器） |
 | Git | 2.30+ | — |
 
 ### 配置项
 
-所有配置通过环境变量注入，**`.env` 文件不入版本库**。仓库提供 `.env.example` 作为模板，复制为 `.env` 后填写：
+所有配置通过环境变量注入，**`.env` 文件不入版本库**。
+仓库提供 [`server/.env.example`](server/.env.example) 作为模板，复制为 `server/.env` 后填写。
 
-| 变量 | 必填 | 说明 |
-|---|---|---|
-| `APP_ENV` | 是 | `dev` / `prod` |
-| `APP_PORT` | 否 | 默认 8080 |
-| `DB_HOST` | 是 | 开发期为 `127.0.0.1`，容器内为 `mysql` |
-| `DB_PORT` | 否 | 默认 3306 |
-| `DB_NAME` | 是 | 数据库名 |
-| `DB_USER` | 是 | 应用账号，只授予 DML 权限 |
-| `DB_PASSWORD` | 是 | 数据库口令 |
-| `JWT_SECRET` | 是 | 登录令牌签名密钥，随机 32 字节以上 |
-| `PHONE_AES_KEY` | 是 | 手机号字段的 AES-GCM 密钥，32 字节 base64 |
-| `LLM_API_BASE` | 是 | 大模型服务地址 |
-| `LLM_API_KEY` | 是 | 大模型服务密钥 |
-| `LLM_TIMEOUT` | 否 | 默认 5 秒，超时触发关键词降级 |
-| `OSS_ENDPOINT` / `OSS_BUCKET` | 否 | 不填则图片落本地目录 |
+下表是**代码当前实际读取**的变量（见 `server/config.py`）：
 
-生成密钥的参考命令：
+| 变量 | 必填 | 默认 | 说明 |
+|---|---|---|---|
+| `DB_HOST` | 是 | `127.0.0.1` | 数据库地址 |
+| `DB_PORT` | 否 | `3306` | — |
+| `DB_USER` | 是 | `root` | 应用账号 |
+| `DB_PASSWORD` | 是 | 空 | **上线前必须改**，空口令等于不设防 |
+| `DB_NAME` | 是 | `campusswap` | — |
+| `JWT_SECRET` | 是 | `change-me-...` | **上线前必须改成随机值**，否则 token 可被伪造 |
+| `CORS_ORIGINS` | 否 | `http://localhost:5173` | 逗号分隔；同源部署时可不填 |
+
+生成随机密钥：
 
 ```bash
-python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
+python -c "import secrets;print(secrets.token_urlsafe(48))"
 ```
 
-### 开发环境启动
+> **规划中但尚未实现**的变量（`PHONE_AES_KEY`、`LLM_API_BASE`、`LLM_API_KEY`、
+> `LLM_TIMEOUT`、`OSS_*`、`APP_ENV`、`APP_PORT`）属于设计阶段的方案，
+> 当前代码不读取。智能体与对象存储接入后才会启用，届时在此表补齐。
+
+### 本地开发启动
 
 ```bash
-# 1. 安装依赖
+# 1. 后端依赖（建议用虚拟环境）
+cd server
+python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2. 准备数据库
-mysql -u root -p -e "CREATE DATABASE campusswap DEFAULT CHARSET utf8mb4;"
+# 2. 配置环境变量
+cp .env.example .env        # 然后改 DB_PASSWORD 与 JWT_SECRET
 
-# 3. 建表与种子数据
-python -m app.db.init_db
-python -m app.db.seed          # 校区 5 条、分类、演示商品
+# 3. 建库 + 导入表结构与种子数据（16 张表）
+cd .. && bash deploy/init-db.sh
 
-# 4. 启动后端
-uvicorn app.main:app --reload --port 8080
+# 4. 启动后端（注意入口是 server/main.py，不是 app.main）
+cd server && uvicorn main:app --reload --port 8080
 
 # 5. 前端（另开一个终端）
 cd web && npm install && npm run dev
@@ -134,43 +139,48 @@ cd web && npm install && npm run dev
 
 启动后：接口文档 <http://localhost:8080/docs>，前端 <http://localhost:5173>。
 
-### 生产部署（Docker Compose）
+> 种子账号的 `password_hash` 是占位值，**不能直接登录**。
+> 重置方法见 [`deploy/README.md`](deploy/README.md) 第二节。
+
+### 生产部署
+
+一条命令，宿主机直装（Nginx + systemd + venv）：
 
 ```bash
-# 1. 准备环境变量
-cp .env.example .env
-vim .env                       # 填入真实口令与密钥
-
-# 2. 启动
-docker compose up -d --build
-
-# 3. 建表（首次）
-docker compose exec app python -m app.db.init_db
-
-# 4. 查看状态与日志
-docker compose ps
-docker compose logs -f app
+sudo DOMAIN=swap.example.com bash deploy/deploy.sh   # 部署
+sudo DOMAIN=swap.example.com bash deploy/apply-cert.sh   # 证书（解析生效后）
 ```
 
-Compose 编排三个容器：`nginx`（对外 443）、`app`（FastAPI，仅内网）、`mysql`（仅内网）。
+脚本会依次完成：前置检查 → 建运行账号 → 同步代码 → 装依赖 → 检查环境变量 →
+建库与种子 → 构建并投放前端 → 配 nginx 与 systemd → 自检。
+
+**可重复执行**：账号已存在就跳过、venv 已存在就复用、`.env` 已存在就不覆盖；
+任一步失败，修完直接重跑。
 
 ### 部署约定
 
-1. **仅 `nginx` 容器映射端口到宿主机**，`app` 与 `mysql` 不映射，避免绕过反向代理直连。
-2. **`mysql` 不对公网开放**，数据库账号按最小权限分配：应用账号只有 DML 权限，建表由迁移脚本以管理员账号执行。
-3. **`app` 容器不加 `--workers`**。会话上下文与限流计数若采用内存态，多 worker 会导致各进程状态不一致；本期已改用数据库表承载，但仍保持单进程以简化排查。
-4. **密钥与口令只走环境变量**，`.env` 已在 `.gitignore` 中排除。
-5. **开发与生产同一套 Compose 配置**，差异全部收敛到环境变量，避免"本地能跑、线上不能跑"。
-6. **图片存储可切换**：开发期落本地卷，生产期配置 `OSS_*` 后自动切换，业务代码无需改动。
+1. **只有 nginx 监听 80/443**，uvicorn 绑 `127.0.0.1:8080`，外网只能经反向代理进来。
+2. **MySQL 不对公网开放**，应用账号按最小权限分配，建表由管理员账号执行。
+3. **uvicorn 固定 `--workers 1`**。会话上下文与限流计数若采用内存态，多 worker 会导致各进程状态不一致；本期虽已改用数据库表承载，仍保持单进程以便排查。
+4. **密钥与口令只走环境变量**，`server/.env` 已在 `.gitignore` 中排除。
+5. **图片落本地目录** `server/uploads/`，由 FastAPI 的 `StaticFiles` 提供，nginx 加 7 天缓存。换对象存储时只改 `modules/upload/router.py` 一段。
+6. **宿主机直装，不用 Docker Compose**。compose 与已提交的 `deploy/nginx.conf`（`proxy_pass 127.0.0.1:8080`、`root /var/www/campusswap`）是两套部署路径，只保留一套。
+
+> 第 6 条是设计阶段方案的修正：原计划用 Compose，实际改为宿主机直装。
+> 理由见 `deploy/README.md` 第一节。答辩时若被问「为什么不用容器」，答案在那里。
 
 ### 常见问题
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 建表报 `1064` | MySQL 版本低于 8.0.16，不支持生成列函数索引 | 升级 MySQL |
-| 接口返回 502 / 504 | 大模型超时 | 检查 `LLM_TIMEOUT`；系统会自动降级为关键词查询 |
-| 静态资源 404 | nginx 未挂载前端产物目录 | 检查 compose 中的 volume 映射 |
-| 中文乱码 | 数据库或连接未指定 utf8mb4 | 建库时指定 `DEFAULT CHARSET utf8mb4` |
+| `/health` 的 `db` 是 `degraded` | 数据库连不上。接口能开但所有数据接口都失败 | 查 `server/.env` 的 `DB_*`，然后重启服务 |
+| 接口 502 | 后端没起或端口不对 | `systemctl restart campusswap`；`journalctl -u campusswap -n 50` |
+| 内页刷新 404 | nginx 缺 SPA 回退 | 检查 `deploy/nginx.conf` 的 `try_files $uri $uri/ /index.html` |
+| 上传报 413 | nginx `client_max_body_size` 太小 | 已设 20m；若被覆盖需重加 |
+| 中文乱码 | 未用 utf8mb4 | 建库时指定 `DEFAULT CHARSET utf8mb4` |
+
+完整的故障对照表（按「现象 → 原因 → 确认 → 修法」组织）见 [`deploy/README.md`](deploy/README.md) 第六节。
 
 ---
 
