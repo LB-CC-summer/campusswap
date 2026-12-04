@@ -231,7 +231,18 @@ def list_products(
     if campus_id is not None:
         query = query.filter(Product.campus_id == campus_id)
     if category_id is not None:
-        query = query.filter(Product.category_id == category_id)
+        # 类目口径（03 文档）：父类目带上一级子类，叶子类目精确匹配，不存在返 404。
+        # 类目树只有两层，不做递归。
+        category = db.get(Category, category_id)
+        if category is None:
+            raise BizError(404, "类目不存在", "NOT_FOUND")
+        child_ids = [
+            row[0]
+            for row in db.query(Category.id)
+            .filter(Category.parent_id == category_id)
+            .all()
+        ]
+        query = query.filter(Product.category_id.in_([category_id, *child_ids]))
     if support_mail is not None:
         query = query.filter(Product.support_mail.is_(support_mail))
     if price_min:
