@@ -139,12 +139,13 @@ export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>
     let rows = mockProducts.filter((p) => p.status === 'on_sale' || p.status === 'reserved')
     if (query.campusId) rows = rows.filter((p) => p.campusId === query.campusId)
     /*
-     * 一级类目要连下属二级一起算：商品都挂在叶子类目上（如「电脑外设」），
-     * 选「数码」时如果只按 id 精确匹配，结果一定是 0 件。
+     * 类目筛选口径（12/04 后端确认，前后端一致）：
+     *   传父类 → 展开成「自身 + 所有直接子类」，如 categoryId=1（数码）→ 1 / 6 / 7
+     *   传叶子 → 精确匹配，如 categoryId=6（电脑外设）只出 6
+     *   不传   → 不限类目
      *
-     * ⚠ 后端目前就是精确匹配（`server/modules/products/router.py` 里
-     *   `Product.category_id == category_id`），真实环境下选一级同样是空列表。
-     *   Mock 先按正确语义实现，避免演示当场空掉；后端改成「父类则展开子类」后两边一致。
+     * 商品都挂在叶子类目上，所以少了「带子类」这一步，选一级必然是 0 件。
+     * 后端（products 模块，赖声雄）按同一口径改 `list_products`，前端逻辑不用动。
      */
     if (query.categoryId) {
       const cid = query.categoryId
