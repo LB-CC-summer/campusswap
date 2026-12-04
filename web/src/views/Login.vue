@@ -291,10 +291,15 @@ onMounted(async () => {
           </button>
         </form>
 
-        <p class="login__note">
-          只在站内沟通，联系方式由你决定。认证后只展示「已认证 · 广工」徽章，<b>不展示学号或邮箱</b>。
+        <!--
+          只在注册时出现：登录时用户还没填学号邮箱，讲「不展示学号」没有信息量，
+          反而会和下面的协议提示挤成两行免责声明。
+          注意别在这里承诺「站内沟通」——聊天本期未上线，说了就是空头支票。
+        -->
+        <p v-if="mode === 'register'" class="login__note">
+          <b>学号和邮箱不会展示给其他同学</b>，只显示认证徽章。是否交换联系方式，由你决定。
         </p>
-        <p class="login__policy">登录即表示同意用户协议与隐私政策。</p>
+        <p class="login__policy">{{ mode === 'login' ? '登录' : '注册' }}即表示同意用户协议与隐私政策。</p>
       </div>
 
       <RouterLink class="login__guest" to="/">先随便逛逛，不登录 →</RouterLink>
