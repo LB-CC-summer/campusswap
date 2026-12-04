@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 720
 
+    # 智能找物模型（OpenAI 兼容接口）；不配 key 时走 SQL 规则降级
+    ai_api_base: str = ""
+    ai_api_key: str = ""
+    ai_model: str = "gpt-4o-mini"
+    ai_timeout_seconds: float = 3.0
+
     # NoDecode 是必需的，不加会让服务起不来：
     # pydantic-settings 2.x 对 list[str] 类型的字段，会先把 env 里的值当 JSON 解析，
     # 解析失败再抛 SettingsError。而 .env 里写的是逗号分隔的
