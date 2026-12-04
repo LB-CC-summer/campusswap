@@ -1,29 +1,32 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useCampusStore } from '@/stores/campus'
-import { useCompareStore } from '@/stores/compare'
 
+/**
+ * 「我的」页
+ * -----------------------------------------------------------------------------
+ * 本期唯一的实际用途：**退出登录**。
+ * 演示现场要换账号（比如试注册、看游客态），没有入口就只能清缓存或开无痕，
+ * 所以这一页虽然不在 PM 的页面清单里，但退出登录这个动作必须能走通。
+ *
+ * 原来这里有「统计四格（发布 5 / 收藏 12 / 买 1 / 卖 1）」和四项菜单，
+ * 全部指向不存在的路由，数字也是写死的。本期既然不做这些页面，
+ * 就不该摆出来——点进去 404 或者看到假数字，比没有入口更糟。
+ */
 const user = useUserStore()
 const campus = useCampusStore()
-const compare = useCompareStore()
+const router = useRouter()
 
 // 后端 /users/me 不返回校区名，按 campusId 反查字典（AC-17 同一套数据源）
 const campusName = computed(() => campus.nameOf(user.user?.campusId))
 
-const stats = computed(() => [
-  { label: '我的发布', value: 5, to: 'me-products' },
-  { label: '我的收藏', value: 12, to: 'me-favorites' },
-  { label: '买入交易', value: 1, to: 'trades' },
-  { label: '卖出交易', value: 1, to: 'trades' },
-])
-
-const menu: { label: string; to: string; extra?: () => string }[] = [
-  { label: '我的收藏', to: 'me-favorites' },
-  { label: '我的求购', to: 'me-needs' },
-  { label: '对比清单', to: 'compare', extra: () => `${compare.count} 件` },
-  { label: '安全提示与防诈骗', to: 'safety' },
-]
+async function handleLogout() {
+  await user.logout()
+  // 退出后停在原页会变成一个「未登录的个人中心」，直接回登录页更符合预期
+  router.replace({ name: 'login' })
+}
 </script>
 
 <template>
@@ -40,24 +43,11 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>
     </section>
 
-    <section class="stats card">
-      <router-link v-for="s in stats" :key="s.label" class="stats__item" :to="{ name: s.to }">
-        <span class="stats__num">{{ s.value }}</span>
-        <span class="stats__label">{{ s.label }}</span>
-      </router-link>
-    </section>
+    <p class="hint">
+      本期只开放<b>集市、找物、发布</b>三个入口。我的发布、我的收藏、交易记录与安全提示，将在 beta 阶段接入。
+    </p>
 
-    <section class="menu card">
-      <router-link v-for="m in menu" :key="m.label" class="menu__row" :to="{ name: m.to }">
-        <span>{{ m.label }}</span>
-        <span class="menu__right">
-          <em v-if="m.extra" class="muted">{{ m.extra() }}</em>
-          <span class="menu__arrow">›</span>
-        </span>
-      </router-link>
-    </section>
-
-    <button v-if="user.isLoggedIn" class="btn btn--ghost btn--block logout" type="button" @click="user.logout()">
+    <button v-if="user.isLoggedIn" class="btn btn--ghost btn--block logout" type="button" @click="handleLogout">
       退出登录
     </button>
   </div>
@@ -96,67 +86,19 @@ const menu: { label: string; to: string; extra?: () => string }[] = [
   margin-left: auto;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin-top: 12px;
-  padding: 14px 0;
-}
-
-.stats__item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border-right: 1px solid var(--color-border);
-}
-
-.stats__item:last-child {
-  border-right: 0;
-}
-
-.stats__num {
-  font-size: 18px;
-  font-weight: 500;
-}
-
-.stats__label {
-  font-size: 11px;
+.hint {
+  margin: var(--space-12) 0 0;
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
   color: var(--color-text-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
 }
 
-.menu {
-  margin-top: 12px;
-  padding: 4px 0;
-}
-
-.menu__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 13px 16px;
-  font-size: 14px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.menu__row:last-child {
-  border-bottom: 0;
-}
-
-.menu__right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.menu__right em {
-  font-style: normal;
-}
-
-.menu__arrow {
-  color: var(--color-text-3);
-  font-size: 16px;
+.hint b {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-2);
 }
 
 .logout {

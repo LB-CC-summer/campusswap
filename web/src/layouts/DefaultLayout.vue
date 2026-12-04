@@ -39,7 +39,10 @@ function go(name: string) {
       </router-link>
       <div class="header__right">
         <router-link v-if="!user.isLoggedIn" :to="{ name: 'login' }" class="header__link">登录</router-link>
-        <span v-else class="header__user">{{ user.user?.nickname }}</span>
+        <!-- 昵称点进「我的」，那里才有退出登录——本期不发第四个 tab，入口只能放这儿 -->
+        <router-link v-else :to="{ name: 'me' }" class="header__user" title="我的账号">
+          {{ user.user?.nickname }}<span class="header__chev">›</span>
+        </router-link>
       </div>
     </header>
 
@@ -124,8 +127,15 @@ function go(name: string) {
 }
 
 .header__user {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   font-size: var(--font-size-md);
   color: var(--color-text-2);
+}
+
+.header__chev {
+  color: var(--color-text-3);
 }
 
 .main {

@@ -138,7 +138,23 @@ export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>
     // 契约若最终只返在售，这里删一半即可）
     let rows = mockProducts.filter((p) => p.status === 'on_sale' || p.status === 'reserved')
     if (query.campusId) rows = rows.filter((p) => p.campusId === query.campusId)
-    if (query.categoryId) rows = rows.filter((p) => p.categoryId === query.categoryId)
+    /*
+     * 类目筛选口径（12/04 后端确认，前后端一致）：
+     *   传父类 → 展开成「自身 + 所有直接子类」，如 categoryId=1（数码）→ 1 / 6 / 7
+     *   传叶子 → 精确匹配，如 categoryId=6（电脑外设）只出 6
+     *   不传   → 不限类目
+     *
+     * 商品都挂在叶子类目上，所以少了「带子类」这一步，选一级必然是 0 件。
+     * 后端（products 模块，赖声雄）按同一口径改 `list_products`，前端逻辑不用动。
+     */
+    if (query.categoryId) {
+      const cid = query.categoryId
+      const ids = new Set<number>([
+        cid,
+        ...mockCategories.filter((c) => c.parentId === cid).map((c) => c.id),
+      ])
+      rows = rows.filter((p) => ids.has(p.categoryId))
+    }
     if (query.supportMail) rows = rows.filter((p) => p.supportMail)
     if (query.priceMax != null) rows = rows.filter((p) => Number(p.price) <= query.priceMax!)
     if (query.keyword) {
