@@ -55,6 +55,16 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Agent.vue'),
         meta: { title: '智能找物', stage: 'p1' },
       },
+      {
+        /*
+         * 「我的」本期只有一个用处：让演示时能退出登录换账号。
+         * 不做成第四个 Tab（PM 范围里没有消息/我的），入口放在顶栏昵称上。
+         */
+        path: 'me',
+        name: 'me',
+        component: () => import('@/views/Me.vue'),
+        meta: { title: '我的', requiresAuth: true, stage: 'p0' },
+      },
     ],
   },
 
@@ -64,7 +74,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/trades', redirect: '/' },
   { path: '/compare', redirect: '/' },
   { path: '/me/:rest(.*)*', redirect: '/' },
-  { path: '/me', redirect: '/' },
   { path: '/safety', redirect: '/' },
   { path: '/admin/:rest(.*)*', redirect: '/' },
   { path: '/admin', redirect: '/' },

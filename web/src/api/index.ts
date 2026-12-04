@@ -138,7 +138,22 @@ export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>
     // 契约若最终只返在售，这里删一半即可）
     let rows = mockProducts.filter((p) => p.status === 'on_sale' || p.status === 'reserved')
     if (query.campusId) rows = rows.filter((p) => p.campusId === query.campusId)
-    if (query.categoryId) rows = rows.filter((p) => p.categoryId === query.categoryId)
+    /*
+     * 一级类目要连下属二级一起算：商品都挂在叶子类目上（如「电脑外设」），
+     * 选「数码」时如果只按 id 精确匹配，结果一定是 0 件。
+     *
+     * ⚠ 后端目前就是精确匹配（`server/modules/products/router.py` 里
+     *   `Product.category_id == category_id`），真实环境下选一级同样是空列表。
+     *   Mock 先按正确语义实现，避免演示当场空掉；后端改成「父类则展开子类」后两边一致。
+     */
+    if (query.categoryId) {
+      const cid = query.categoryId
+      const ids = new Set<number>([
+        cid,
+        ...mockCategories.filter((c) => c.parentId === cid).map((c) => c.id),
+      ])
+      rows = rows.filter((p) => ids.has(p.categoryId))
+    }
     if (query.supportMail) rows = rows.filter((p) => p.supportMail)
     if (query.priceMax != null) rows = rows.filter((p) => Number(p.price) <= query.priceMax!)
     if (query.keyword) {

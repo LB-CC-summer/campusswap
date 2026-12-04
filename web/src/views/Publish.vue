@@ -57,6 +57,36 @@ watch(mailLocked, (locked) => {
   if (locked) form.supportMail = true
 })
 
+/* ------------------------------- 分类 ------------------------------- */
+/**
+ * 分类是两级的：一级的 parentId 为 null，二级挂在一级下。
+ * 后端 `/categories` 返回的是**全量平铺**，直接塞进一个 select 会出现
+ * 「数码」和「电脑外设」并列的层级混排——用户根本分不清自己选的是哪一层。
+ *
+ * 所以拆成「大类 + 细分」：大类必选；该大类下有二级时才出现细分下拉，
+ * 细分默认落到「不细分（归入某大类）」，既不卡着不让发，也不会误提交。
+ */
+const topCategoryId = ref<number | null>(null)
+
+const topCategories = computed(() => categories.value.filter((c) => c.parentId === null))
+const subCategories = computed(() =>
+  topCategoryId.value === null
+    ? []
+    : categories.value.filter((c) => c.parentId === topCategoryId.value),
+)
+const topCategoryName = computed(
+  () => topCategories.value.find((c) => c.id === topCategoryId.value)?.name ?? '',
+)
+
+/**
+ * 换大类时把 categoryId 归到大类本身。
+ * 不清成 null 是刻意的：否则用户换完大类不选细分就提交，校验会拦一道没必要的提示，
+ * 而这个商品归到「数码」本身是完全合法的。
+ */
+watch(topCategoryId, (id) => {
+  form.categoryId = id
+})
+
 onMounted(async () => {
   if (!user.isLoggedIn) {
     router.replace({ name: 'login', query: { redirect: '/publish' } })
@@ -187,10 +217,17 @@ async function submit() {
 
       <label class="field">
         <span class="field__label">分类<em>*</em></span>
-        <select v-model="form.categoryId" class="field__input">
-          <option :value="null" disabled>请选择分类</option>
-          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
+        <div class="field__row">
+          <select v-model="topCategoryId" class="field__input">
+            <option :value="null" disabled>请选择大类</option>
+            <option v-for="c in topCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+          <!-- 只有该大类下面挂了二级才显示，避免出现一个空下拉 -->
+          <select v-if="subCategories.length" v-model="form.categoryId" class="field__input">
+            <option :value="topCategoryId">不细分（归入{{ topCategoryName }}）</option>
+            <option v-for="c in subCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+        </div>
         <span v-if="errors.categoryId" class="field__err">{{ errors.categoryId }}</span>
       </label>
 
@@ -317,6 +354,17 @@ async function submit() {
   color: var(--color-text-1);
   font-size: var(--font-size-base);
   outline: none;
+}
+
+/* 两级分类并排：只有大类时有二级才会出现两个，单个时自动占满一行 */
+.field__row {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.field__row > .field__input {
+  flex: 1;
+  min-width: 0;
 }
 
 .field__input:focus {
