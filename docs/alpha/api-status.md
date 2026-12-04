@@ -21,8 +21,8 @@ done
 |---|---|
 | 文档 §3 声明的端点数 | 18 |
 | 按行展开实际端点数（#6、#9、#13 各含两个动作） | **19** |
-| 已实现 | **8** |
-| 未实现 | **11** |
+| 已实现 | **9** |
+| 未实现 | **10** |
 | 代码有、文档未定义 | **2**（类目、上传） |
 
 > §3 写「共 16 项、18 个端点」，但把 #6（cancel/complete）、#9（accept/close）、#13（建草稿/上架）各按两个端点展开后是 19 个。**建议把 §3 的计数改成 19**，或把 #13 拆成两行，否则答辩对着文档数会数不平。
@@ -31,7 +31,7 @@ done
 
 ## 二、逐条状态
 
-### 已实现（8 个端点 / 7 项）
+### 已实现（9 个端点 / 8 项）
 
 | # | 接口 | 方法 路径 | 状态 | 代码位置 |
 |---|---|---|---|---|
@@ -43,6 +43,7 @@ done
 | 3 | 商品详情 | `GET /api/product/{productId}` | ✅ | `server/modules/products/router.py` |
 | 13a | 创建草稿 | `POST /api/listing-drafts` | ✅ | `server/modules/products/router.py` |
 | 13b | 草稿转在售 | `PATCH /api/products/{productId}` | ✅ | `server/modules/products/router.py` |
+| 4 | 智能检索 | `POST /api/ai/search` | ✅ | `server/modules/agent/router.py`（12/05 合入，含 SQL 降级） |
 
 补充说明：
 
@@ -50,11 +51,10 @@ done
 - 商品列表与详情同样支持两套（`/api/product/list` 与 `/api/products`、`/api/product/{id}` 与 `/api/products/{id}`），前端当前走资源式。
 - 草稿接口按图 2-6 拆成「建草稿」与「PATCH 转在售」两个动作，与 §4.11 一致；后端要求上架必须有图片，无图时 `PATCH` 会被拒。
 
-### 未实现（11 个端点 / 8 项）
+### 未实现（10 个端点 / 7 项）
 
 | # | 接口 | 方法 路径 | 状态 | 阻塞点 |
 |---|---|---|---|---|
-| 4 | 智能检索 | `POST /api/ai/search` | ❌ | 后端无 `server/modules/search`；前端找物页走 mock。**答辩主链路唯一缺口** |
 | 5 | 立即购买 | `POST /api/trade/apply` | ❌ | 交易域未开工，本期列入「不做」 |
 | 6a | 取消交易 | `POST /api/trade/{tradeId}/cancel` | ❌ | 同上 |
 | 6b | 完成交易 | `POST /api/trade/{tradeId}/complete` | ❌ | 同上 |
@@ -86,7 +86,7 @@ done
 | AC-01 | 浏览与筛选商品 | #2、#3 | ✅ 可演示 |
 | AC-07 | 发布商品 | #13a、#13b、`/api/upload` | ✅ 可演示 |
 | AC-14 | 注册登录与鉴权 | #0a、#0b、#0c | ✅ 可演示 |
-| AC-02 / AC-04 / AC-13 / AC-16 | 智能找物、多轮条件、降级、无结果提示 | #4 | ❌ 未实现，记为「不足」 |
+| AC-02 / AC-04 / AC-13 / AC-16 | 智能找物、多轮条件、降级、无结果提示 | #4 | ✅ 已实现，四类场景留证见 `docs/alpha/agent-search-test.md` |
 | AC-10 / AC-11 / AC-15 | 交易、消息、联系方式 | #5–#9 | ❌ 未实现，列为 beta |
 
 ---
