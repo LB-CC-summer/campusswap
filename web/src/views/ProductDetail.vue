@@ -738,16 +738,27 @@ async function submitReport() {
   text-align: center;
 }
 
-/* ---------- 底部操作栏（吸附在 tab 栏上方） ---------- */
+/* ---------- 底部操作栏（固定吸附在 tab 栏上方） ---------- */
+/*
+ * 为什么用 fixed 而不是 sticky：
+ * sticky 的参照是最近的滚动容器，而 .layout 是 min-height 撑开的、随内容长高
+ * （详情页 scrollHeight 1207），滚到底时元素自然位置就停在内容末尾，
+ * 吸附条件不再成立，于是它和 tabbar 之间会露出 .page 预留的 72px 空白（实测 629–688 vs 760）。
+ * 这里与找物页的 .composer 用同一套写法：fixed + 居中 + 限宽，两页行为才一致。
+ *
+ * fixed 后元素脱离文档流，原来靠负 margin 做的"通栏"失效，改由 width 撑满外壳。
+ */
 .bar {
-  position: sticky;
+  position: fixed;
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
-  z-index: var(--z-fab);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, var(--layout-max-width));
+  /* 不能高于 tabbar（--z-nav）：安全区计算有偏差时会盖住底部导航，点不动就麻烦了 */
+  z-index: var(--z-nav);
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  /* 通栏：抵消 .page 的左右内边距（--padding-page 左右 = 20px） */
-  margin: 0 calc(var(--space-20) * -1);
   padding: var(--space-10) var(--space-20);
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
