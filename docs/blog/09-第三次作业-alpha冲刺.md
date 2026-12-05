@@ -143,7 +143,7 @@ A-01 与 A-05 是主线，A-02 至 A-04 是把设计阶段悬着的问题收口�
 
 ## 五、vlog
 
-**vlog 地址：** （待补，12/05 18:00 定稿）
+**vlog 地址：** [3 分钟成片](https://github.com/LB-CC-summer/campusswap/releases/download/v0.1.0/campusswap-alpha-vlog.mp4)（以 v0.1.0 Release 附件形式交付，原片 336 MB 超过仓库单文件上限）
 
 3 分钟成片，三段结构：
 
