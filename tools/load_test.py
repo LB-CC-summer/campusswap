@@ -48,6 +48,7 @@ from datetime import datetime
 CTX = {
     "base": "http://127.0.0.1",
     "campus_id": 1,
+    "category_id": 1,
     "product_id": None,
     "token": None,
     "timeout": 15.0,
@@ -117,6 +118,19 @@ def prepare():
         pass
     print(f"  校区 id = {CTX['campus_id']}")
 
+    # 取一个一级子类目。建商品接口拒绝父类目（400），fixture 必须用子类目，
+    # 否则 detail 测不了——这个坑初版脚本踩过。
+    try:
+        url = CTX["base"] + "/api/categories"
+        with urllib.request.urlopen(url, timeout=10, context=CTX["ssl"]) as r:
+            cats = json.loads(r.read().decode()).get("data") or []
+        subs = [c for c in cats if c.get("parentId")]
+        if subs:
+            CTX["category_id"] = subs[0]["id"]
+    except Exception:
+        pass
+    print(f"  类目 id = {CTX['category_id']}（一级子类目）")
+
     # 注册 + 登录
     account = f"load{int(time.time())}@gdut.edu.cn"
     password = "Load!2026test"
@@ -143,11 +157,14 @@ def prepare():
     print(f"  token = {'已获取' if CTX['token'] else '未获取（读接口不需要 token）'}")
 
     # 发一件商品，让列表非空
+    if CTX["product_id"]:
+        print(f"  商品 id = {CTX['product_id']}（由 --product-id 指定，跳过建商品）")
+        return True
     prod = {
         "title": "压测用商品",
         "description": "load test fixture",
         "price": "66.00",
-        "categoryId": 1,
+        "categoryId": CTX["category_id"],
         "campusId": CTX["campus_id"],
         "supportMail": False,
         "status": "on_sale",
@@ -289,12 +306,17 @@ def main():
     ap.add_argument("--duration", type=int, default=20, help="每档持续秒数")
     ap.add_argument("--timeout", type=float, default=15.0)
     ap.add_argument("--skip-prepare", action="store_true", help="跳过准备（复用上次数据）")
+    ap.add_argument("--product-id", type=int, default=None,
+                    help="指定一件已上架商品的 id 测 detail，跳过自动建商品"
+                         "（发布接口要求至少 1 张图片，fixture 建不出来）")
     ap.add_argument("--md", action="store_true", help="输出 markdown 表格")
     args = ap.parse_args()
 
     CTX["base"] = args.base.rstrip("/")
     CTX["timeout"] = args.timeout
     CTX["ssl"] = build_ssl()
+    if args.product_id:
+        CTX["product_id"] = args.product_id
 
     print()
     print("校易集 CampusSwap · 接口压测")
