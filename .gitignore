@@ -36,6 +36,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
 server/uploads/
 
 # 本地产物

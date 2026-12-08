@@ -66,6 +66,16 @@ jobs:
         working-directory: server
         run: python -m compileall -q . && echo "编译通过"
 
+      - name: 安装测试依赖
+        working-directory: server
+        run: pip install -r requirements-dev.txt
+
+      - name: 单元测试（pytest，不依赖数据库）
+        working-directory: server
+        run: python -m pytest -q
+        # 123 条用例全部是纯函数级，不起 MySQL、不调模型，几秒内跑完。
+        # 这一步排在起库之前：先证明逻辑对，再证明装配对。
+
       - name: 等待 MySQL 就绪
         run: |
           # service container 的健康检查有时先于端口放行，这里再兜一层
