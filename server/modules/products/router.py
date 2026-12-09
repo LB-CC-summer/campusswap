@@ -23,6 +23,9 @@ from models.campus import Campus
 from models.category import Category
 from models.product import Product, ProductImage
 from models.user import User, UserProfile
+from modules.products.condition import normalize as normalize_condition
+from modules.products.condition import normalize_attributes
+from modules.products.pricing import suggest as suggest_price
 from modules.products.schemas import CreateProductIn, ListingDraftIn, ProductPatchIn
 
 router = APIRouter(tags=["products"])
@@ -315,6 +318,37 @@ def list_products(
     return ok(payload)
 
 
+# ---------------------------------------------------------------- 定价建议
+@router.get("/api/products/pricing-suggest")
+def pricing_suggest(
+    category_id: int = Query(alias="categoryId"),
+    campus_id: int = Query(alias="campusId"),
+    condition: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """同类价格分布 → 建议价；样本不足返回 200 + suggested=null，不报错。"""
+    category = db.get(Category, category_id)
+    if category is None or category.parent_id is None:
+        raise BizError(400, "categoryId 须为二级类目", "INVALID_PARAM")
+
+    campus = db.get(Campus, campus_id)
+    if campus is None or not campus.is_enabled:
+        raise BizError(400, "校区不存在或已停用", "CAMPUS_DISABLED")
+
+    normalized = None
+    if condition:
+        normalized = normalize_condition(condition)
+        if normalized is None:
+            raise BizError(400, "condition 不在六档之内", "INVALID_PARAM")
+
+    return ok(
+        suggest_price(
+            db, category_id=category_id, campus_id=campus_id, condition=normalized
+        )
+    )
+
+
 # ---------------------------------------------------------------- 详情
 @router.get("/api/product/{product_id}")
 @router.get("/api/products/{product_id}")
@@ -377,7 +411,7 @@ def _create_product(
         price=_parse_price(price_raw),
         support_mail=support_mail,
         status="on_sale" if publish_now else "draft",
-        attributes=attributes,
+        attributes=normalize_attributes(attributes),
         view_count=0,
         published_at=_now_utc_naive() if publish_now else None,
     )
@@ -483,7 +517,7 @@ def update_product(
         if fields.get("support_mail") is not None:
             product.support_mail = fields["support_mail"]
         if fields.get("attributes") is not None:
-            product.attributes = fields["attributes"]
+            product.attributes = normalize_attributes(fields["attributes"])
 
         _guard_contact(product.title, product.description)
 
