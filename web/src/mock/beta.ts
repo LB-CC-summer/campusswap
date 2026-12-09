@@ -255,6 +255,9 @@ export function mockCopyDraft(payload: {
   const title = titleParts.join(' ').slice(0, 28)
 
   const asks: CopyAsk[] = []
+  // 成色三档规则（契约 3.2.1）：表单已选 → 只按表单写标题，不回传 prefill；
+  // 表单没选但原文认得出 → 回传 prefill.condition（六档字面量），且不再进 asks；
+  // 两边都没有 → 才追问成色。
   if (!condition) asks.push('condition')
   // 数码类没有型号线索时追问型号；教材追问版本走同一项
   if ([6, 7].includes(payload.categoryId) && !model && !/\d|型号|版/.test(raw)) asks.push('model')
@@ -270,6 +273,9 @@ export function mockCopyDraft(payload: {
       ...(price !== null ? { price } : {}),
       ...(campusName ? { campus: campusName } : {}),
       ...(supportMail ? { supportMail: true } : {}),
+      // 只回传「原文识别出来」的成色；表单已选（fromForm 有值）时不回传，
+      // 否则前端拿它去填下拉就成了覆盖用户的选择
+      ...(!fromForm && condition ? { condition } : {}),
     },
     asks: asks.slice(0, 3),
     // Mock 是规则拼装，不是模型输出，所以始终标记降级——界面会提示「已生成简版」

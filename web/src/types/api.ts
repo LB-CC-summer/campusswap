@@ -257,8 +257,17 @@ export const copyAskText: Record<CopyAsk, { label: string; placeholder: string }
 export interface CopyDraft {
   title: string
   description: string
-  /** 只含识别到的键；不返回的键前端不要清空已填值 */
-  prefill: { price?: number; campus?: string; supportMail?: boolean }
+  /**
+   * 只含识别到的键；不返回的键前端不要清空已填值。
+   * `condition` 一定是六档字面量之一（契约 3.2.1），可直接塞进下拉，不需要再映射；
+   * 表单已选成色时后端不回传这一项，避免覆盖用户的选择。
+   */
+  prefill: {
+    price?: number
+    campus?: string
+    supportMail?: boolean
+    condition?: ConditionLevel
+  }
   asks: CopyAsk[]
   /** true 表示走的模板兜底，不是模型输出 */
   degraded: boolean

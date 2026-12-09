@@ -212,6 +212,14 @@ function onCopyApplied(draft: CopyDraft) {
   if (draft.prefill.supportMail === true && !form.supportMail) {
     form.supportMail = true
   }
+  /*
+   * 成色只有「下拉还是空的」才填（契约 3.2.1）。
+   * prefill.condition 一定是六档之一，直接塞进下拉，不做别名映射——
+   * 映射写两处就会和后端分叉。表单已经选了的一律不动，冲突以表单为准。
+   */
+  if (!form.condition && draft.prefill.condition) {
+    form.condition = draft.prefill.condition
+  }
 }
 
 /** 用户自己动过校区就不再提示，否则这条提示会一直挂在页面上 */
