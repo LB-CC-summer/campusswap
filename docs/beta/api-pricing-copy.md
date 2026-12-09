@@ -49,7 +49,7 @@ GET /api/products/pricing-suggest?categoryId=3&campusId=2
 | 状态 | `status IN ('on_sale', 'sold')`。**含在售与已售**，`reserved` / `removed` / `draft` 排除 |
 | 类目 | `category_id = ?` 精确匹配，不做跨类目 |
 | 校区 | `campus_id = ?`；样本不足时退回全校区，见 2.4 |
-| 成色 | 传了 `condition` 就加 `JSON_UNQUOTE(JSON_EXTRACT(attributes, '$."成色"')) = ?`；样本不足退回全部成色，见 2.4 |
+| 成色 | 传了 `condition` 就按 2.2.1 的三键兼容表达式匹配；样本不足退回全部成色，见 2.4 |
 | 价格 | `price > 0`，排除异常值 |
 | 时间 | **不限时间**。beta 期间数据量小，限 30 天会把样本砍到个位数 |
 
@@ -57,7 +57,7 @@ GET /api/products/pricing-suggest?categoryId=3&campusId=2
 
 ### 2.2.1 成色六档
 
-存进 `product.attributes.成色`，字符串，中文值。**只认这六个，不接受自由填写**，否则聚合时同义词会散成十几组，等于没分。
+存进 `product.attributes.condition`，字符串，中文值。**只认这六个，不接受自由填写**，否则聚合时同义词会散成十几组，等于没分。
 
 | 值 | 别名（入参时归一） |
 | --- | --- |
@@ -71,6 +71,47 @@ GET /api/products/pricing-suggest?categoryId=3&campusId=2
 归一函数放 `server/modules/products/condition.py`，定价、文案、发布三处共用一份，不允许各写各的。`95新` 与 `9.5成新` 归到同一档，是因为校园二手交易里这两个说法指的是同一件事，分成两档只会让样本对半劈。
 
 `attributes` 后端目前不校验键，成色也一样——由前端下拉框限制取值，后端只在定价入参处做归一。**不新开 `category_schema.py`**：成色对九个类目语义一致，为它开一套类目配置，成本远大于收益，这一点与模板文 0.3 第 2 条的设想不同，以本文为准。
+
+### 2.2.2 存量数据的键不一致，读的时候必须兼容
+
+这一条是查种子文件时发现的，不改会直接导致功能「做了但没效果」。
+
+| 位置 | 实际用的键 |
+| --- | --- |
+| `db/seed.sql` 第 1001 条（AOC 显示器） | `"condition": "九成新"`，**英文键** |
+| 模板文 2.8 的示例 | `"attributes": {"成色": "八成新"}`，**中文键** |
+| 详情接口 `_missing_fields` | 三种都认：`成色` / `condition` / `condition_description` |
+
+**写入统一用 `condition`**，与种子数据、与详情接口已有的判断保持一致。**读取兼容三种**，SQL 一律写成：
+
+```sql
+COALESCE(
+  JSON_UNQUOTE(JSON_EXTRACT(attributes, '$."成色"')),
+  JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.condition')),
+  JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.condition_description'))
+)
+```
+
+所以文案接口的入参也改成 `{"condition": "八成新"}`，不再用中文键。前端按 `condition` 传，别照模板文示例写 `成色`——那样后端读不到，用户选了成色等于没选。
+
+### 2.2.3 存量数据要回填，否则演示不出来
+
+种子 22 条商品里只有 1001 一条带成色，其余为空；线上数据同样。不回填的后果很具体：成色维度永远 0 条样本，定价每次都落到降级链第 2 级，发布会现场想演「按成色出价」根本演不出来。
+
+| 谁 | 做什么 | 截止 |
+| --- | --- | --- |
+| 赖声雄 | 给 `db/seed.sql` 的 22 条补成色，按类目给合理值（教材多八成新、数码多九成新、生活用品七成新） | 12/10 |
+| 翁佳华 | 线上已有商品按标题人工判断回填一次，一条 UPDATE 搞定 | 12/11 |
+
+验收时先跑一句：
+
+```sql
+SELECT COUNT(*) AS total,
+       COUNT(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.condition'))) AS with_condition
+FROM product WHERE status IN ('on_sale', 'sold');
+```
+
+`with_condition` 要接近 `total`。差得多就说明回填没做完，演示会退化成「各成色合并统计」。
 
 ### 2.3 成功响应
 
@@ -158,7 +199,7 @@ POST /api/ai/copy
   "text": "毕业出台灯25块，东风路校区，仅面交",
   "categoryId": 3,
   "campusId": 2,
-  "attributes": {"成色": "八成新"}
+  "attributes": {"condition": "八成新"}
 }
 ```
 
@@ -167,7 +208,7 @@ POST /api/ai/copy
 | `text` | 是 | 用户原话，1–200 字，前后去空白 |
 | `categoryId` | 是 | 二级类目 id |
 | `campusId` | 否 | 已选校区。**新增字段**，模板文 2.8 没有，用于 `prefill` 兜底 |
-| `attributes` | 否 | 表单已有的属性，直接进提示词，不回显成追问。`attributes.成色` 必须是 2.2.1 的六档之一，传别名由后端归一 |
+| `attributes` | 否 | 表单已有的属性，直接进提示词，不回显成追问。`attributes.condition` 必须是 2.2.1 的六档之一，传别名由后端归一（键名用 `condition`，见 2.2.2） |
 
 `campusId` 是我在这份契约里补的：用户在发布页可能已经选了校区，再从 `text` 里抽是浪费，也容易抽错。
 
@@ -197,7 +238,7 @@ POST /api/ai/copy
 | `asks` | 要追问的项，取值 `condition` / `model` / `usage` / `defect` / `accessory`，最多 3 个，按序渲染。成色缺失时 `condition` 排第一 |
 | `degraded` | `true` 表示走的模板兜底，不是模型输出。前端提示「已生成简版，可手动补充」 |
 
-`condition` 是本轮新增的第 5 个追问项。`attributes` 里没带成色时必须追，因为标题公式含成色，缺了它生成的标题就是残的（见模板文第五节）。追问回来的值同样落进 `attributes.成色`，再调一次本接口重生成。
+`condition` 是本轮新增的第 5 个追问项。`attributes` 里没带成色时必须追，因为标题公式含成色，缺了它生成的标题就是残的（见模板文第五节）。追问回来的值落进 `attributes.condition`，再调一次本接口重生成。
 
 `degraded` 的语义与 `/api/ai/search` 一致，同一个标记名，前端不必分别处理。
 
@@ -271,7 +312,7 @@ POST /api/ai/copy
 
 | 人 | 事 | 截止 |
 | --- | --- | --- |
-| 赖声雄 | 定价接口实现、`P25/P50/P75` 聚合 SQL、**新建 `server/modules/products/condition.py`（六档枚举与别名归一）** | 12/12 |
+| 赖声雄 | 定价接口实现、`P25/P50/P75` 聚合 SQL、**新建 `server/modules/products/condition.py`（六档枚举与别名归一）**、**给 `db/seed.sql` 22 条补成色** | 12/12（seed 12/10） |
 | 叶浚轩 | `/api/ai/copy` 实现、提示词骨架（模板文第十五节）、降级拼装、`condition` 追问项 | 12/12 |
 | 柯燕纯 | `ERROR_REGISTRY[400]` 加 `INPUT_TOO_VAGUE`、两个接口挂限频 | 12/10 |
 | 廖颖欣 | 发布页接入两个接口、**成色下拉框（六档，必填提示但不拦截）**、`api/index.ts` 补封装、`asks` 卡片支持 5 个项 | 12/14 |
