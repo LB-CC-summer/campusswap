@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from core.privacy import contains_contact
+from core.ratelimit import rate_limit
 from core.response import BizError, ok
 from core.security import get_current_user
 from db.session import get_db
@@ -319,7 +320,11 @@ def list_products(
 
 
 # ---------------------------------------------------------------- 定价建议
-@router.get("/api/products/pricing-suggest")
+# 单用户 60 次/分钟，超出 429 RATE_LIMITED（见 docs/beta/api-pricing-copy.md 第四节）
+_PRICING_LIMIT = rate_limit("pricing:suggest", 60, 60)
+
+
+@router.get("/api/products/pricing-suggest", dependencies=[Depends(_PRICING_LIMIT)])
 def pricing_suggest(
     category_id: int = Query(alias="categoryId"),
     campus_id: int = Query(alias="campusId"),
