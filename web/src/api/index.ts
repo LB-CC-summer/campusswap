@@ -10,14 +10,18 @@ import { getToken } from '@/utils/token'
 import { ApiCode, AuthBizCode } from '@/types/api'
 import type {
   AgentReply,
+  AttributeValue,
   Campus,
   Category,
   ChatMessage,
+  ConditionLevel,
   Conversation,
+  CopyDraft,
   CurrentUser,
   LoginPayload,
   LoginResult,
   Paged,
+  PricingSuggest,
   ProductDetail,
   ProductListItem,
   ProductQuery,
@@ -38,6 +42,7 @@ import {
   mockTrades,
   toListItem,
 } from '@/mock/data'
+import { mockCopyDraft, mockPricingSuggest } from '@/mock/beta'
 
 /** 生产构建默认走真实接口，避免误把 Mock 发上线 */
 const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== '0'
@@ -281,6 +286,11 @@ export interface CreateProductPayload {
   description?: string | null
   supportMail?: boolean
   images?: string[]
+  /**
+   * 商品属性。成色固定用英文键 `condition`，值取六档中文（见 types/api.ts）。
+   * 后端不校验键名，传错不会报错，只会静默失效——所以这个键由前端写死，不让调用方自定义。
+   */
+  attributes?: Record<string, AttributeValue>
 }
 
 export function createProduct(payload: CreateProductPayload): Promise<ProductDetail> {
@@ -310,9 +320,10 @@ export function createProduct(payload: CreateProductPayload): Promise<ProductDet
       deliveryModes: modes,
       campus,
       category: { id: category.id, name: category.name },
-      attributes: {},
-      // 有图就不再挂「实拍图缺失」，与后端 _missing_fields 的口径一致
-      missingFields: ['成色'],
+      attributes: payload.attributes ?? {},
+      // 后端 `_missing_fields` 认 condition / 成色 / condition_description 三种键，
+      // 这里按「有没有带 condition」简化判断，与详情页口径一致
+      missingFields: payload.attributes?.condition ? [] : ['成色'],
       images: urls.map((url, index) => ({ id: index + 1, url, sortNo: index })),
       isFavorited: false,
       isOwner: true,
@@ -324,6 +335,55 @@ export function createProduct(payload: CreateProductPayload): Promise<ProductDet
     return delay(created, 380)
   }
   return request<ProductDetail>({ url: '/products', method: 'POST', data: payload })
+}
+
+/* --------------------------- 发布辅助（beta） --------------------------- */
+
+/**
+ * 定价建议：`GET /api/products/pricing-suggest`。
+ *
+ * `categoryId` 必须是**二级类目**，传一级后端直接 400 INVALID_PARAM（不自动下钻）。
+ * 所以调用方要先判断：用户只选了大类没选细分时，不要发这个请求。
+ */
+export function getPricingSuggest(params: {
+  categoryId: number
+  campusId: number
+  condition?: ConditionLevel | null
+}): Promise<PricingSuggest> {
+  if (USE_MOCK) return delay(mockPricingSuggest(params), 460)
+  return request<PricingSuggest>({
+    url: '/products/pricing-suggest',
+    method: 'GET',
+    params: {
+      categoryId: params.categoryId,
+      campusId: params.campusId,
+      // 不传或传空都按全部成色算，所以空值直接不发这个参数
+      ...(params.condition ? { condition: params.condition } : {}),
+    },
+  })
+}
+
+/**
+ * 文案生成：`POST /api/ai/copy`，只产草稿，**不落库**。
+ * 失败（含 400 INPUT_TOO_VAGUE）不能影响发布，调用方要兜住。
+ */
+export function generateCopy(payload: {
+  text: string
+  categoryId: number
+  campusId?: number | null
+  attributes?: Record<string, AttributeValue>
+}): Promise<CopyDraft> {
+  if (USE_MOCK) return delay(mockCopyDraft(payload), 900)
+  return request<CopyDraft>({
+    url: '/ai/copy',
+    method: 'POST',
+    data: {
+      text: payload.text,
+      categoryId: payload.categoryId,
+      ...(payload.campusId ? { campusId: payload.campusId } : {}),
+      ...(payload.attributes ? { attributes: payload.attributes } : {}),
+    },
+  })
 }
 
 /* ------------------------------ 图片上传 ----------------------------- */

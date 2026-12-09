@@ -10,8 +10,11 @@ import {
   UPLOAD_MAX_BYTES,
   uploadImage,
 } from '@/api'
+import CopyAssistant from '@/components/CopyAssistant.vue'
+import PricingHint from '@/components/PricingHint.vue'
 import { useUserStore } from '@/stores/user'
-import type { Campus, Category } from '@/types/api'
+import { CONDITION_LEVELS } from '@/types/api'
+import type { Campus, Category, ConditionLevel, CopyDraft } from '@/types/api'
 
 /**
  * F06 发布闲置
@@ -41,8 +44,21 @@ const form = reactive({
   price: '',
   categoryId: null as number | null,
   campusId: null as number | null,
+  condition: null as ConditionLevel | null,
   description: '',
   supportMail: false,
+})
+
+/**
+ * 定价与文案两个接口都要求**二级类目**，传一级直接 400（契约 2.1）。
+ * 页面允许「不细分（归入大类）」发布，所以要把「是不是二级」单独算出来，
+ * 给两个辅助组件当开关：不是二级就不请求，也不显示半成品。
+ */
+const subCategoryId = computed(() => {
+  const id = form.categoryId
+  if (id === null) return null
+  const cat = categories.value.find((c) => c.id === id)
+  return cat && cat.parentId !== null ? id : null
 })
 
 const currentCampus = computed(() => campuses.value.find((c) => c.id === form.campusId) ?? null)
@@ -164,6 +180,53 @@ function validate(): boolean {
   return Object.keys(errors).length === 0
 }
 
+/**
+ * 发布助手产出的草稿填进表单。
+ *
+ * - 标题与描述是**生成结果**，直接覆盖——用户点生成就是为了换文案，改不改由他决定；
+ * - `prefill` 只在字段**空着**的时候填（契约 3.5：已有值不覆盖，这是体验事故高发点）。
+ *
+ * 不用 ElMessage 报「已填入」：生成后标题描述就在眼前，再弹一次只会和校区的
+ * 不一致提示叠成一片，把发布助手的输入区遮住（窄屏下尤其明显）。
+ */
+const campusHint = ref('')
+
+function onCopyApplied(draft: CopyDraft) {
+  form.title = draft.title
+  form.description = draft.description
+
+  if (draft.prefill.price != null && form.price === '') {
+    form.price = String(draft.prefill.price)
+  }
+  if (draft.prefill.campus && !form.campusId) {
+    const hit = campuses.value.find((c) => c.name === draft.prefill.campus)
+    if (hit) form.campusId = hit.id
+  } else if (draft.prefill.campus && currentCampus.value?.name !== draft.prefill.campus) {
+    /*
+     * 表单里的校区是 onMounted 时默认填的第一个，不是用户主动选的。
+     * 用户原句提到另一个校区却不提醒，发布出去就是「描述写东风路、商品挂大学城」。
+     * 不替他改（改了就成了擅自覆盖），给一条行内提示让他确认。
+     */
+    campusHint.value = `文案里提到「${draft.prefill.campus}」，当前选的是「${currentCampus.value?.name}」，提交前确认一下`
+  }
+  if (draft.prefill.supportMail === true && !form.supportMail) {
+    form.supportMail = true
+  }
+}
+
+/** 用户自己动过校区就不再提示，否则这条提示会一直挂在页面上 */
+watch(
+  () => form.campusId,
+  () => {
+    campusHint.value = ''
+  },
+)
+
+/** 「用这个价」只在用户点了之后才填，绝不自动覆盖他手输的数字 */
+function onPriceApplied(price: number) {
+  form.price = String(price)
+}
+
 async function submit() {
   if (submitting.value) return
   if (uploading.value) {
@@ -185,6 +248,8 @@ async function submit() {
       description: form.description.trim() || null,
       supportMail: mailLocked.value ? true : form.supportMail,
       images: images.value,
+      // 成色键固定 condition（英文），值取六档中文；不选就不带这个键
+      attributes: form.condition ? { condition: form.condition } : undefined,
     })
     ElMessage.success('发布成功')
     router.replace({ name: 'product-detail', params: { id: created.id } })
@@ -202,6 +267,13 @@ async function submit() {
     <h1 class="page__title">发布闲置</h1>
     <p class="page__tip">卖同校同学，成交更快。标清校区与履约方式，能少一半来回问。</p>
 
+    <CopyAssistant
+      :category-id="subCategoryId"
+      :campus-id="form.campusId"
+      :condition="form.condition"
+      @apply="onCopyApplied"
+    />
+
     <form class="form" novalidate @submit.prevent="submit">
       <label class="field">
         <span class="field__label">标题<em>*</em></span>
@@ -214,6 +286,14 @@ async function submit() {
         <input v-model="form.price" class="field__input" type="number" inputmode="decimal" placeholder="0.00" />
         <span v-if="errors.price" class="field__err">{{ errors.price }}</span>
       </label>
+
+      <!-- 建议价：样本不足时整块不渲染，绝不影响发布 -->
+      <PricingHint
+        :category-id="subCategoryId"
+        :campus-id="form.campusId"
+        :condition="form.condition"
+        @apply="onPriceApplied"
+      />
 
       <label class="field">
         <span class="field__label">分类<em>*</em></span>
@@ -232,12 +312,22 @@ async function submit() {
       </label>
 
       <label class="field">
+        <span class="field__label">成色</span>
+        <select v-model="form.condition" class="field__input">
+          <option :value="null">不填写（详情页会提示补充）</option>
+          <option v-for="lv in CONDITION_LEVELS" :key="lv" :value="lv">{{ lv }}</option>
+        </select>
+        <p class="field__hint">选填，填了建议价更准；不填详情页会提示补充。</p>
+      </label>
+
+      <label class="field">
         <span class="field__label">校区<em>*</em></span>
         <select v-model="form.campusId" class="field__input">
           <option :value="null" disabled>请选择校区</option>
           <option v-for="c in campuses" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
         <span v-if="errors.campusId" class="field__err">{{ errors.campusId }}</span>
+        <p v-if="campusHint" class="field__hint field__hint--warn">{{ campusHint }}</p>
       </label>
 
       <div class="field">
@@ -387,6 +477,13 @@ async function submit() {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-3);
+}
+
+/* 校区不一致这类提示：给一点颜色，但不至于像报错 */
+.field__hint--warn {
+  color: var(--color-warning-fg);
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-normal);
 }
 
 /* ---------- 图片上传 ---------- */

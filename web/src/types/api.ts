@@ -189,6 +189,81 @@ export interface ProductQuery {
   pageSize?: number
 }
 
+/* ---------------------- 成色与发布辅助（beta） ---------------------- */
+
+/**
+ * 成色六档（`docs/beta/api-pricing-copy.md` 2.2.1）。
+ * **值是中文，键是英文 `condition`**：存进 `attributes.condition`，
+ * 只认这六个字面量，不接受自由填写，否则后端聚合时同义词会散成十几组。
+ */
+export type ConditionLevel = '全新' | '几乎全新' | '九成新' | '八成新' | '七成新' | '有使用痕迹'
+
+export const CONDITION_LEVELS: readonly ConditionLevel[] = [
+  '全新',
+  '几乎全新',
+  '九成新',
+  '八成新',
+  '七成新',
+  '有使用痕迹',
+]
+
+/**
+ * 属性键 → 界面 label。
+ * 写入一律用英文键，但详情页把键名当标签直出，不映射会显示成 `condition`。
+ * 存量数据里的中文键 `成色` 与 `condition_description` 一并认。
+ */
+export const attributeLabel: Record<string, string> = {
+  condition: '成色',
+  condition_description: '成色',
+}
+
+/** 定价接口的参照商品，最多 3 条 */
+export interface PricingComparable {
+  productId: number
+  title: string
+  price: number
+  status: string
+}
+
+/** `GET /api/products/pricing-suggest`（12/09 冻结） */
+export interface PricingSuggest {
+  /** 建议价，整数元；样本不足为 null */
+  suggested: number | null
+  low: number | null
+  high: number | null
+  /** 实际参与计算的条数，如实返回不凑数 */
+  sampleSize: number
+  scope: 'campus' | 'global'
+  /** 实际参与计算的成色；未传条件时为 null */
+  condition: ConditionLevel | null
+  /** true 表示成色维度样本不够，退回了全部成色 */
+  conditionFallback: boolean
+  comparable: PricingComparable[]
+  reason?: 'SAMPLE_TOO_SMALL' | 'UNAVAILABLE'
+}
+
+/** 文案接口要追问的项，按顺序渲染，最多 3 个 */
+export type CopyAsk = 'condition' | 'model' | 'usage' | 'defect' | 'accessory'
+
+export const copyAskText: Record<CopyAsk, { label: string; placeholder: string }> = {
+  condition: { label: '成色', placeholder: '选一个成色档位' },
+  model: { label: '型号', placeholder: '例如 M185、第七版' },
+  usage: { label: '使用情况', placeholder: '用了多久，有没有磕碰' },
+  defect: { label: '瑕疵', placeholder: '有明显划痕或功能问题吗' },
+  accessory: { label: '配件', placeholder: '带电源线、包装盒吗' },
+}
+
+/** `POST /api/ai/copy`：只产草稿，不落库 */
+export interface CopyDraft {
+  title: string
+  description: string
+  /** 只含识别到的键；不返回的键前端不要清空已填值 */
+  prefill: { price?: number; campus?: string; supportMail?: boolean }
+  asks: CopyAsk[]
+  /** true 表示走的模板兜底，不是模型输出 */
+  degraded: boolean
+}
+
 /* ------------------------------ 智能体 ------------------------------ */
 
 /** 已确认条件标签（由后端的 conditions 对象派生，用于界面展示与删除） */

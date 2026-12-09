@@ -15,7 +15,7 @@ import { ApiError } from '@/api/request'
 import { useCompareStore } from '@/stores/compare'
 import { useUserStore } from '@/stores/user'
 import { productStatusText } from '@/utils/status'
-import { reportReasonText } from '@/types/api'
+import { attributeLabel, reportReasonText } from '@/types/api'
 import type { ProductDetail, ProductStatus, ReportReason } from '@/types/api'
 
 const route = useRoute()
@@ -104,7 +104,9 @@ const consultHint = computed(() => {
 const attrRows = computed(() => {
   const attrs = product.value?.attributes ?? {}
   const filled = Object.entries(attrs).map(([k, v]) => ({
-    label: k,
+    // 属性键在库里是英文（condition），直接当标签会露出 condition；
+    // 存量数据里还有中文键「成色」，映射表把两种写法都收成同一个中文标签。
+    label: attributeLabel[k] ?? k,
     value: String(v),
     missing: false,
   }))
