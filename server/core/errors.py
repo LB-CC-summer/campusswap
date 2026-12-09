@@ -9,12 +9,13 @@ from core.response import BizError
 
 # 错误码登记：HTTP 码 -> 可选 bizCode 集合，口径取自《03-核心接口设计说明书》2.3 节
 ERROR_REGISTRY: dict[int, list[str]] = {
-    400: ["INVALID_PARAM", "CAMPUS_DISABLED"],
+    400: ["INVALID_PARAM", "CAMPUS_DISABLED", "INPUT_TOO_VAGUE"],
     401: ["UNAUTHORIZED"],
     403: ["NO_PERMISSION", "NOT_PARTICIPANT", "CANNOT_BUY_OWN", "ACCOUNT_DISABLED"],
-    404: ["PRODUCT_NOT_FOUND", "TRADE_NOT_FOUND", "CONVERSATION_NOT_FOUND"],
+    404: ["PRODUCT_NOT_FOUND", "TRADE_NOT_FOUND", "CONVERSATION_NOT_FOUND", "NOT_FOUND"],
     409: ["PRODUCT_LOCKED", "ORDER_DUPLICATED", "TRADE_STATUS_CONFLICT",
-          "EXCHANGE_ALREADY_ACTIVE", "GRANT_ALREADY_ACTIVE", "ACCOUNT_EXISTS"],
+          "EXCHANGE_ALREADY_ACTIVE", "GRANT_ALREADY_ACTIVE", "ACCOUNT_EXISTS",
+          "INVALID_STATE"],
     429: ["RATE_LIMITED"],
     500: ["SERVER_ERROR"],
     502: ["UPSTREAM_ERROR"],
@@ -43,9 +44,15 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(BizError)
     async def biz_error_handler(request: Request, exc: BizError):
+        headers = {}
+        # 429 带 Retry-After：前端不必解析中文文案，压测脚本也能照此退避
+        retry_after = getattr(exc, "retry_after", None)
+        if retry_after is not None:
+            headers["Retry-After"] = str(max(1, int(round(retry_after))))
         return JSONResponse(
             status_code=exc.status,
             content=_body(exc.status, exc.msg, exc.biz_code, getattr(request.state, "trace_id", None)),
+            headers=headers or None,
         )
 
     @app.exception_handler(RequestValidationError)
