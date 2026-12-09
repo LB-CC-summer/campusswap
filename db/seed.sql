@@ -166,3 +166,13 @@ INSERT INTO trade (id, product_id, buyer_id, seller_id, status, delivery, create
   (7001, 1002, 3, 2, 'confirmed', 'meetup', NOW(3) - INTERVAL 4 HOUR, NOW(3) - INTERVAL 4 HOUR);
 
 UPDATE product SET status = 'reserved' WHERE id = 1002;
+
+UPDATE product
+   SET attributes = JSON_SET(COALESCE(attributes, JSON_OBJECT()), '$.condition', '八成新')
+ WHERE id IN (1002, 1003, 1010, 1011, 1017)
+   AND JSON_EXTRACT(attributes, '$.condition') IS NULL;
+
+-- 自检：应当只剩确实没有成色概念的商品
+-- SELECT COUNT(*) AS total,
+--        COUNT(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.condition'))) AS with_condition
+--   FROM product WHERE status IN ('on_sale', 'sold');
