@@ -39,6 +39,9 @@ venv/
 .pytest_cache/
 server/uploads/
 
+# 本地临时虚拟环境（用独立名字建，避免和 server/.venv 冲突）
+.venv-*/
+
 # 本地产物
 .cache/
 .slidep/
