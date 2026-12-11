@@ -23,11 +23,17 @@ ERROR_REGISTRY: dict[int, list[str]] = {
 }
 
 
-def _body(status: int, msg: str, biz_code: str | None, trace_id: str | None) -> dict:
+def _body(
+    status: int,
+    msg: str,
+    biz_code: str | None,
+    trace_id: str | None,
+    data=None,
+) -> dict:
     return {
         "code": status,
         "msg": msg,
-        "data": None,
+        "data": data,
         "bizCode": biz_code,
         "traceId": trace_id,
     }
@@ -51,7 +57,13 @@ def register_exception_handlers(app: FastAPI) -> None:
             headers["Retry-After"] = str(max(1, int(round(retry_after))))
         return JSONResponse(
             status_code=exc.status,
-            content=_body(exc.status, exc.msg, exc.biz_code, getattr(request.state, "trace_id", None)),
+            content=_body(
+                exc.status,
+                exc.msg,
+                exc.biz_code,
+                getattr(request.state, "trace_id", None),
+                getattr(exc, "data", None),
+            ),
             headers=headers or None,
         )
 
