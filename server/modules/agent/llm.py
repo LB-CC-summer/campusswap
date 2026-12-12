@@ -5,6 +5,7 @@
 """
 
 import json
+import math
 import re
 
 import httpx
@@ -53,13 +54,18 @@ def _extract_json(text: str) -> dict:
 
 
 def _to_int(value):
+    if isinstance(value, bool):
+        raise ValueError("布尔值不是合法的整数 ID")
     return None if value is None else int(value)
 
 
 def _to_number(value):
     if value is None or value == "":
         return None
-    return float(value)
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("金额必须是有限数字")
+    return number
 
 
 def _visible_len(value: str) -> int:
@@ -144,6 +150,10 @@ def _validate(data: dict, campus_ids: set[int]) -> dict:
         cond["campus_id"] = None
     if cond["purpose"] not in ALLOWED_PURPOSE:
         cond["purpose"] = None
+    if cond["price_min"] is not None and cond["price_min"] < 0:
+        cond["price_min"] = None
+    if cond["price_max"] is not None and cond["price_max"] < 0:
+        cond["price_max"] = None
     if (
         cond["price_min"] is not None
         and cond["price_max"] is not None

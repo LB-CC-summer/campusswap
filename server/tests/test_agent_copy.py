@@ -322,3 +322,27 @@ def test_model_output_using_conflicting_text_condition_falls_back(monkeypatch):
     assert data["degraded"] is True
     assert "八成新" in data["title"]
     assert "九成新" not in data["title"]
+
+
+def test_condition_multi_turn_ask_then_answer_is_backfilled(monkeypatch):
+    monkeypatch.setattr(copy_service.llm, "generate_copy_with_model", _raise_model_error)
+    db = _FakeDB()
+
+    first = copy_service.generate_copy(
+        db,
+        text="宿舍台灯，仅面交",
+        category_id=3,
+        campus_id=2,
+    )
+    assert first["asks"][0] == "condition"
+
+    second = copy_service.generate_copy(
+        db,
+        text="宿舍台灯，仅面交",
+        category_id=3,
+        campus_id=2,
+        attributes={"condition": "九成新"},
+    )
+    assert "condition" not in second["asks"]
+    assert "condition" not in second["prefill"]
+    assert "九成新" in second["title"]

@@ -49,6 +49,18 @@ def test_to_int_rejects_non_numeric():
         _to_int("大学城")
 
 
+def test_to_int_rejects_boolean_values():
+    # JSON 里的 true 经 Python 会变成 bool，不能悄悄当成 campusId=1
+    with pytest.raises(ValueError):
+        _to_int(True)
+
+
+@pytest.mark.parametrize("raw", [float("nan"), float("inf"), float("-inf")])
+def test_to_number_rejects_non_finite_values(raw):
+    with pytest.raises(ValueError):
+        _to_number(raw)
+
+
 # ---------------------------------------------------------------- 输出校验
 
 def test_validate_drops_campus_id_not_in_database():
@@ -78,6 +90,12 @@ def test_validate_clears_inverted_price_range():
 def test_validate_keeps_normal_price_range():
     cond = _validate({"priceMin": 100, "priceMax": 300}, CAMPUS_IDS)
     assert (cond["price_min"], cond["price_max"]) == (100.0, 300.0)
+
+
+def test_validate_clears_negative_price_bounds_individually():
+    cond = _validate({"priceMin": -1, "priceMax": 300}, CAMPUS_IDS)
+    assert cond["price_min"] is None
+    assert cond["price_max"] == 300.0
 
 
 def test_validate_truncates_overlong_keyword():
