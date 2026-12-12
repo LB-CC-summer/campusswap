@@ -52,6 +52,15 @@ def test_merge_adds_new_key():
     }
 
 
+def test_merge_preserves_false_and_zero_values():
+    merged = merge_conditions(
+        {"support_mail": True},
+        {"support_mail": False, "price_min": 0},
+    )
+    assert merged["support_mail"] is False
+    assert merged["price_min"] == 0
+
+
 # ---------------------------------------------------------------- 卡片组装
 
 def _row(**overrides):
@@ -115,6 +124,28 @@ def test_build_cards_handles_broken_attributes_json():
     # attributes 是 TEXT 列，历史数据可能不是合法 JSON，不能因此 500
     card = build_cards([_row(attributes="{not json")], AiCondition())[0]
     assert "成色" in card["missingFields"]
+
+
+def test_build_cards_reads_legacy_chinese_condition_key():
+    row = _row(
+        attributes={"成色": "九成新"},
+        cover_url="/u/1.jpg",
+        description="自用一年",
+    )
+    card = build_cards([row], AiCondition())[0]
+    assert "成色" not in card["missingFields"]
+    assert "九成新" in card["matchedTags"]
+
+
+def test_build_cards_reads_legacy_condition_description_key():
+    row = _row(
+        attributes={"condition_description": "95新"},
+        cover_url="/u/1.jpg",
+        description="只用过几次",
+    )
+    card = build_cards([row], AiCondition())[0]
+    assert "成色" not in card["missingFields"]
+    assert "几乎全新" in card["matchedTags"]
 
 
 # ---------------------------------------------------------------- 条件标签

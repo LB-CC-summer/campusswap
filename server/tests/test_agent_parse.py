@@ -58,6 +58,28 @@ def test_extract_price_range_wins_over_upper_bound():
     assert (price_min, price_max) == (Decimal("100"), Decimal("200"))
 
 
+def test_extract_price_ignores_screen_size_spec():
+    price_min, price_max, rest = _extract_price("27 寸显示器")
+    assert (price_min, price_max) == (None, None)
+    assert rest == "27 寸显示器"
+
+
+def test_extract_price_keeps_plain_sale_price_when_number_is_at_end():
+    price_min, price_max, rest = _extract_price("显示器 300")
+    assert (price_min, price_max) == (None, Decimal("300"))
+    assert "300" not in rest
+
+    price_min, price_max, _ = _extract_price("27 寸显示器 300")
+    assert (price_min, price_max) == (None, Decimal("300"))
+
+
+def test_parse_query_does_not_treat_edition_year_as_price():
+    cond = parse_query("教材 2025 版", CAMPUSES)
+    assert cond.price_min is None
+    assert cond.price_max is None
+    assert "教材" in (cond.keyword or "")
+
+
 # ---------------------------------------------------------------- 条件解析
 
 def test_parse_query_extracts_campus_by_full_name():
