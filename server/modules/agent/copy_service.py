@@ -457,6 +457,7 @@ def _fallback_title(signals: CopySignals) -> str:
         parts.append("仅面交")
 
     title = " ".join(part for part in parts if part)
+    title = re.sub(r"\s+", " ", re.sub(r"[^\w\s]+", " ", title)).strip()
     if _visible_len(title) < 4:
         title = f"{title} 出售".strip()
     if _visible_len(title) <= 28:
@@ -469,6 +470,7 @@ def _fallback_title(signals: CopySignals) -> str:
     title = " ".join(essential)
     if _visible_len(title) > 28:
         title = signals.item_name
+        title = re.sub(r"\s+", " ", re.sub(r"[^\w\s]+", " ", title)).strip()
     while _visible_len(title) > 28 and title:
         title = title[:-1].rstrip()
     return title
@@ -484,6 +486,15 @@ def _fallback_copy(signals: CopySignals) -> dict:
 
 def _model_output_satisfies_form(output: dict, signals: CopySignals) -> bool:
     title = output["title"]
+    combined = f"{title}\n{output['description']}"
+    compact = re.sub(r"[\W_]+", "", combined, flags=re.UNICODE)
+
+    detected_conditions = {condition for _, _, condition in _condition_matches(combined)}
+    if signals.condition is None:
+        if detected_conditions:
+            return False
+    elif any(condition != signals.condition for condition in detected_conditions):
+        return False
     if signals.condition and signals.condition not in title:
         return False
     if signals.condition_from_form and signals.condition_from_text:
@@ -492,15 +503,30 @@ def _model_output_satisfies_form(output: dict, signals: CopySignals) -> bool:
             and signals.condition_from_text in title
         ):
             return False
-    if signals.support_mail is True and "邮寄" not in title:
-        return False
-    if signals.support_mail is False and "面交" not in title:
-        return False
+
+    if signals.support_mail is None:
+        if "邮寄" in compact or "面交" in compact:
+            return False
+    elif signals.support_mail is True:
+        if "邮寄" not in title or "面交" in compact:
+            return False
+    elif signals.support_mail is False:
+        if "面交" not in title or "邮寄" in compact:
+            return False
     if signals.price is not None:
         number = format(signals.price, "f").rstrip("0").rstrip(".")
-        if number in f"{output['title']}\n{output['description']}":
+        if number in compact:
             return False
     return True
+
+
+def _drop_blank_condition_keys(attributes: dict | None) -> dict:
+    """归一前去掉空成色键，避免空 condition 挡住旧键里的有效值。"""
+    result = dict(attributes or {})
+    for key in ATTRIBUTE_KEYS:
+        if key in result and (result[key] is None or not str(result[key]).strip()):
+            result.pop(key)
+    return result
 
 
 def _prefill(signals: CopySignals) -> dict:
@@ -554,7 +580,9 @@ def generate_copy(
             "is_cross_city": bool(campus.is_cross_city),
         }
 
-    normalized_attributes = normalize_attributes(attributes) or {}
+    normalized_attributes = normalize_attributes(
+        _drop_blank_condition_keys(attributes)
+    ) or {}
     signals = analyze_copy(
         text=text,
         category_id=category.id,

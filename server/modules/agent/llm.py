@@ -24,6 +24,9 @@ BANNED_COPY_PHRASES = (
     "申请购买",
     "校内面交",
     "自提",
+    "包邮",
+    "快递",
+    "寄送",
     "待卖家接受",
     "急出",
     "全网最低",
@@ -36,7 +39,7 @@ BANNED_COPY_PHRASES = (
     "捡漏",
 )
 
-_TITLE_PUNCTUATION = re.compile(r"[，。！？,.!?；;]")
+_TITLE_PUNCTUATION = re.compile(r"[^\w\s]")
 _EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 
 
@@ -56,12 +59,27 @@ def _extract_json(text: str) -> dict:
 def _to_int(value):
     if isinstance(value, bool):
         raise ValueError("布尔值不是合法的整数 ID")
-    return None if value is None else int(value)
+    if value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            raise ValueError("整数 ID 不能是小数或非有限值")
+        return int(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if not re.fullmatch(r"[+-]?\d+", text):
+            raise ValueError("整数 ID 必须是整数字符串")
+        return int(text)
+    raise ValueError("整数 ID 类型不合法")
 
 
 def _to_number(value):
     if value is None or value == "":
         return None
+    if isinstance(value, bool):
+        raise ValueError("布尔值不是合法的金额")
     number = float(value)
     if not math.isfinite(number):
         raise ValueError("金额必须是有限数字")
@@ -100,7 +118,8 @@ def _validate_copy_output(data: dict) -> dict:
     combined = f"{title}\n{description}"
     if contains_contact(combined):
         raise ValueError("模型输出包含联系方式")
-    if any(phrase in combined for phrase in BANNED_COPY_PHRASES):
+    compact = re.sub(r"[\W_]+", "", combined, flags=re.UNICODE)
+    if any(phrase in compact for phrase in BANNED_COPY_PHRASES):
         raise ValueError("模型输出包含禁用词")
     if _EMOJI.search(combined):
         raise ValueError("模型输出包含表情符号")
@@ -146,9 +165,11 @@ def _validate(data: dict, campus_ids: set[int]) -> dict:
 
     if isinstance(cond["keyword"], str):
         cond["keyword"] = cond["keyword"].strip()[:80] or None
+    else:
+        cond["keyword"] = None
     if cond["campus_id"] not in campus_ids:
         cond["campus_id"] = None
-    if cond["purpose"] not in ALLOWED_PURPOSE:
+    if not isinstance(cond["purpose"], str) or cond["purpose"] not in ALLOWED_PURPOSE:
         cond["purpose"] = None
     if cond["price_min"] is not None and cond["price_min"] < 0:
         cond["price_min"] = None

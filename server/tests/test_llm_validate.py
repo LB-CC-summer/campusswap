@@ -55,10 +55,26 @@ def test_to_int_rejects_boolean_values():
         _to_int(True)
 
 
+@pytest.mark.parametrize("raw", [1.5, "1.5", "1 2", object()])
+def test_to_int_rejects_fractional_or_wrong_types(raw):
+    with pytest.raises(ValueError):
+        _to_int(raw)
+
+
+def test_to_int_accepts_integral_float_and_numeric_string():
+    assert _to_int(2.0) == 2
+    assert _to_int(" 3 ") == 3
+
+
 @pytest.mark.parametrize("raw", [float("nan"), float("inf"), float("-inf")])
 def test_to_number_rejects_non_finite_values(raw):
     with pytest.raises(ValueError):
         _to_number(raw)
+
+
+def test_to_number_rejects_boolean_values():
+    with pytest.raises(ValueError):
+        _to_number(True)
 
 
 # ---------------------------------------------------------------- 输出校验
@@ -74,6 +90,10 @@ def test_validate_keeps_campus_id_in_database():
 
 def test_validate_drops_unknown_purpose():
     assert _validate({"purpose": "买菜"}, CAMPUS_IDS)["purpose"] is None
+
+
+def test_validate_drops_non_string_purpose():
+    assert _validate({"purpose": ["编程"]}, CAMPUS_IDS)["purpose"] is None
 
 
 def test_validate_keeps_allowed_purpose():
@@ -105,6 +125,10 @@ def test_validate_truncates_overlong_keyword():
 
 def test_validate_turns_blank_keyword_into_none():
     assert _validate({"keyword": "   "}, CAMPUS_IDS)["keyword"] is None
+
+
+def test_validate_drops_non_string_keyword():
+    assert _validate({"keyword": ["显示器"]}, CAMPUS_IDS)["keyword"] is None
 
 
 def test_validate_handles_empty_model_output():

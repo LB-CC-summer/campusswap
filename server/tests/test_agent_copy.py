@@ -241,6 +241,11 @@ def test_copy_model_output_validation_accepts_contract_compliant_copy():
         ("台灯 自提 可小刀", "仅面交。"),
         ("宿舍台灯 八成新", "联系 13812345678。"),
         ("宿舍台灯 八成新", "亮度正常 😀。"),
+        ("宿舍台灯 九成新 包邮", "亮度正常。"),
+        ("宿舍台灯 九成新 包 邮", "亮度正常。"),
+        ("宿舍台灯 九成新 包.邮", "亮度正常。"),
+        ("宿舍台灯 九成新 可快递", "亮度正常。"),
+        ("宿舍台灯：九成新 仅面交", "亮度正常。"),
     ],
 )
 def test_copy_model_output_validation_rejects_bad_copy(title, description):
@@ -280,6 +285,19 @@ def test_generate_copy_falls_back_when_model_is_unavailable(monkeypatch):
         "campus": "东风路校区",
         "supportMail": False,
     }
+
+
+def test_fallback_title_removes_punctuation_and_emoji(monkeypatch):
+    monkeypatch.setattr(copy_service.llm, "generate_copy_with_model", _raise_model_error)
+    data = copy_service.generate_copy(
+        _FakeDB(),
+        text="毕业出AOC显示器：24寸😀，九成新，仅面交",
+        category_id=3,
+        campus_id=2,
+    )
+    assert data["degraded"] is True
+    assert "：" not in data["title"]
+    assert "😀" not in data["title"]
 
 
 def test_generate_copy_uses_model_output_when_form_values_are_respected(monkeypatch):
@@ -322,6 +340,61 @@ def test_model_output_using_conflicting_text_condition_falls_back(monkeypatch):
     assert data["degraded"] is True
     assert "八成新" in data["title"]
     assert "九成新" not in data["title"]
+
+
+def test_model_output_inventing_missing_condition_falls_back(monkeypatch):
+    monkeypatch.setattr(
+        copy_service.llm,
+        "generate_copy_with_model",
+        lambda _context: {
+            "title": "宿舍台灯 九成新 仅面交",
+            "description": "亮度正常。\n仅面交。",
+        },
+    )
+    data = copy_service.generate_copy(
+        _FakeDB(),
+        text="宿舍台灯，仅面交",
+        category_id=3,
+        campus_id=2,
+    )
+    assert data["degraded"] is True
+    assert "九成新" not in data["title"]
+    assert data["asks"][0] == "condition"
+
+
+def test_model_output_inventing_support_mail_falls_back(monkeypatch):
+    monkeypatch.setattr(
+        copy_service.llm,
+        "generate_copy_with_model",
+        lambda _context: {
+            "title": "宿舍台灯 九成新 可邮寄",
+            "description": "亮度正常。\n可邮寄。",
+        },
+    )
+    data = copy_service.generate_copy(
+        _FakeDB(),
+        text="九成新的宿舍台灯",
+        category_id=3,
+        campus_id=2,
+    )
+    assert data["degraded"] is True
+    assert "邮寄" not in data["title"]
+    assert "supportMail" not in data["prefill"]
+
+
+def test_generate_copy_keeps_legacy_condition_when_new_key_is_blank(monkeypatch):
+    monkeypatch.setattr(copy_service.llm, "generate_copy_with_model", _raise_model_error)
+    data = copy_service.generate_copy(
+        _FakeDB(),
+        text="宿舍台灯，仅面交",
+        category_id=3,
+        campus_id=2,
+        attributes={"condition": "  ", "成色": "九成新"},
+    )
+    assert data["degraded"] is True
+    assert "九成新" in data["title"]
+    assert "condition" not in data["asks"]
+    assert "condition" not in data["prefill"]
 
 
 def test_condition_multi_turn_ask_then_answer_is_backfilled(monkeypatch):
