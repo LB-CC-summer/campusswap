@@ -212,6 +212,15 @@ function pickItem(text: string, campusName: string | null): string {
   s = s.replace(/[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元|块|rmb|RMB)/gi, '')
   s = s.replace(/全新未拆|未拆封|10\s*成新|全新未使用|几乎全新|九五新|95\s*新|9\.5\s*成新|只用过?几次|9\s*成新|8\s*成新|7\s*成新|6\s*成新|[全九八七六]成新|有划痕|磨损|全新|挺好用|好用/g, '')
   s = s.replace(/仅面交|只面交|面交|可邮寄|包邮|自提|快递/g, '')
+  /*
+   * 使用情况归描述，不进标题（走查 P1-2）：标题公式是
+   * 品名/型号 + 成色 + 一个卖点 + 履约，把「用了一年」塞进品名会让整条公式失效。
+   */
+  s = s.replace(/用[了过]?[一二三四五六七八九十两几\d]+(?:个)?(?:年|月|天|周)/g, '')
+  s = s.replace(/用[了过](?:很久|一阵|一段时间|挺久|好久)/g, '')
+  s = s.replace(/买[了来]?[一二三四五六七八九十两几\d]+(?:个)?(?:年|月|天)/g, '')
+  // 配件短语归「含配件」这个卖点，不进品名（否则标题会变成「罗技鼠标带电源线」）
+  s = s.replace(/带(?:电源线|电源|数据线|充电器|包装盒|包装|盒|说明书|配件|原装线)/g, '')
   // 出售动词：从开头剥掉「毕业出」「出一个」这类前缀，否则标题会变成「毕业出台灯」
   s = s.replace(/^(毕业|闲置)?(出|售|卖|转让|转|甩卖|清仓|清)/, '')
   s = s.replace(/^[一1]\s*[本个件台部只把]/, '')
@@ -248,14 +257,16 @@ export function mockCopyDraft(payload: {
   // 追问回来的答案要真的影响输出，否则用户答完看到一模一样的标题，会以为没生效
   const extras = payload.attributes ?? {}
   const model = typeof extras.model === 'string' ? extras.model.trim() : ''
-  const accessory = typeof extras.accessory === 'string' ? extras.accessory.trim() : ''
+  const accessoryFromAnswer = typeof extras.accessory === 'string' ? extras.accessory.trim() : ''
+  /** 原文自己写了「带电源线 / 带包装」，也算卖点，不必再追问配件 */
+  const hasAccessory = Boolean(accessoryFromAnswer) || /带(?:电源线|电源|数据线|充电器|包装盒|包装|盒|说明书|配件|原装线)/.test(raw)
 
   // 标题公式：物品名 + 型号 + 成色 + 卖点 + 履约（模板文第五节），限 4–28 字
   const titleParts = [
     item,
     model,
     condition,
-    accessory ? '含配件' : '',
+    hasAccessory ? '含配件' : '',
     supportMail ? '可邮寄' : '仅面交',
   ].filter(Boolean)
   const title = titleParts.join(' ').slice(0, 28)
@@ -268,13 +279,13 @@ export function mockCopyDraft(payload: {
   // 数码类没有型号线索时追问型号；教材追问版本走同一项
   if ([6, 7].includes(payload.categoryId) && !model && !/\d|型号|版/.test(raw)) asks.push('model')
   if (!/用了|使用|买来|入手|成色|新/.test(raw)) asks.push('usage')
-  if (!accessory && !/配件|电源|线|盒|说明书/.test(raw)) asks.push('accessory')
+  if (!hasAccessory && !/配件|电源|线|盒|说明书/.test(raw)) asks.push('accessory')
 
   return {
     title,
     // 描述就是用户原句，不润色——Mock 没有生成能力，硬编一段反而误导；
     // 追问补的配件作为已知信息追加在句末
-    description: accessory ? `${raw}，配件：${accessory}` : raw,
+    description: accessoryFromAnswer ? `${raw}，配件：${accessoryFromAnswer}` : raw,
     prefill: {
       ...(price !== null ? { price } : {}),
       ...(campusName ? { campus: campusName } : {}),
