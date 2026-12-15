@@ -28,7 +28,7 @@
 
 | 图 | 文件 | 内容 | 放博客哪一段 |
 | --- | --- | --- | --- |
-| 图 1 | `docs/beta/img/test-01-pytest-210.png` | `pytest -q` 全绿：`210 passed, 1 warning in 7.67s` | 单测规模 |
+| 图 1 | `docs/beta/img/test-01-pytest-210.png` | `pytest -q` 全绿：`210 passed, 1 warning in 7.67s`（PR #16 合入前；合入后 271 条） | 单测规模 |
 | 图 2 | `docs/beta/img/test-02-mutation-12-failed.png` | 故意把限频判断 `>=` 改成 `>`：`12 failed, 198 passed in 3.89s` | 测试能不能抓错（突变验证） |
 | 图 3 | `docs/beta/img/test-03-ratelimit-429.png` | `check_429.py` 连发 62 次：前 60 次 200，第 61、62 次 429 | **限频**那一段（她本人的建议） |
 
