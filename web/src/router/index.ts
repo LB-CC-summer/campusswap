@@ -53,7 +53,9 @@ const routes: RouteRecordRaw[] = [
         path: 'agent',
         name: 'agent',
         component: () => import('@/views/Agent.vue'),
-        meta: { title: '智能找物', stage: 'p1' },
+        // 后端 POST /api/ai/search 依赖 get_current_user，游客进门必 401；
+        // 教程 2.3 也写「未登录会被带到登录页」，由守卫在这里拦，别让用户点了示例才报错
+        meta: { title: '智能找物', requiresAuth: true, stage: 'p1' },
       },
       {
         /*

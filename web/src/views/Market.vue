@@ -338,6 +338,10 @@ onBeforeUnmount(() => io?.disconnect())
         <button v-if="filter.supportMail" class="btn btn--ghost" type="button" @click="filter.supportMail = false">
           关闭「可邮寄」筛选
         </button>
+        <!-- 教程 2.2 写的第三个出口（先退回再放宽，最后换搜索方式）；带关键词过去省得重说 -->
+        <router-link class="btn btn--ghost" :to="{ name: 'agent', query: filter.keyword ? { q: filter.keyword } : {} }">
+          去用智能找物
+        </router-link>
       </template>
     </StateBlock>
 
@@ -554,10 +558,12 @@ onBeforeUnmount(() => io?.disconnect())
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: var(--space-8);
   margin: 0 0 var(--space-10);
 }
 
 .section-head__title {
+  min-width: 0;
   margin: 0;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-medium);
@@ -567,6 +573,9 @@ onBeforeUnmount(() => io?.disconnect())
 .section-head__right {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  /* 长搜索词把标题挤窄时，「共 0 件」不能三个字竖着折行 */
+  white-space: nowrap;
   gap: var(--space-8);
 }
 
