@@ -15,22 +15,27 @@ python -m venv .venv
 CI 已接入（`.github/workflows/ci.yml` 的「单元测试」一步），推 develop 自动跑，
 排在起 MySQL 之前——**先证明逻辑对，再证明装配对**。
 
-实测：123 条用例、7 个文件、2.68 秒跑完。不需要 MySQL，不需要模型 Key，
+实测：210 条用例、12 个文件，本机 Windows 7.67 秒跑完（`pytest -q`）。不需要 MySQL，不需要模型 Key，
 换任何一台装了 Python 的机器都能复现。
 
 ## 二、测了什么
 
-| 文件 | 用例 | 被测对象 | 拦的是什么错 |
-| --- | --- | --- | --- |
-| `test_agent_parse.py` | 23 | `_extract_price`、`parse_query` | 价格六种写法抽错、价格数字混进关键词、噪音词没剔干净 |
-| `test_agent_filter.py` | 14 | `escape_like`、`_base_where` | LIKE 通配符未转义、下架商品被带进结果、用字符串拼 SQL |
-| `test_agent_merge.py` | 18 | `merge_conditions`、`build_cards`、`_json_safe` | 多轮「不提就沿用」被覆盖成空、missingFields 越界、Decimal 序列化失败 |
-| `test_llm_validate.py` | 20 | `_extract_json`、`_validate` | 模型带 markdown 围栏、编造校区 id、给反价格区间、输出夹带 SQL |
-| `test_privacy.py` | 15 | `contains_contact` | 手机号/微信/QQ 漏判（会公开到列表页），或误判（正常商品发不出去） |
-| `test_product_schema.py` | 24 | `_to_price`、`ListingDraftIn` | 价格类型不统一、负数与三位小数、非法状态、图片超 9 张 |
-| `test_security.py` | 9 | `hash_password`、`verify_password`、`create_token` | 明文落库、错误口令通过、伪造签名与过期令牌被放行 |
+| 文件 | 被测对象 | 拦的是什么错 |
+| --- | --- | --- |
+| `test_agent_parse.py` | `_extract_price`、`parse_query` | 价格六种写法抽错、价格数字混进关键词、噪音词没剔干净 |
+| `test_agent_filter.py` | `escape_like`、`_base_where` | LIKE 通配符未转义、下架商品被带进结果、用字符串拼 SQL |
+| `test_agent_merge.py` | `merge_conditions`、`build_cards`、`_json_safe` | 多轮「不提就沿用」被覆盖成空、missingFields 越界、Decimal 序列化失败 |
+| `test_llm_validate.py` | `_extract_json`、`_validate` | 模型带 markdown 围栏、编造校区 id、给反价格区间、输出夹带 SQL |
+| `test_privacy.py` | `contains_contact` | 手机号/微信/QQ 漏判（会公开到列表页），或误判（正常商品发不出去） |
+| `test_product_schema.py` | `_to_price`、`ListingDraftIn` | 价格类型不统一、负数与三位小数、非法状态、图片超 9 张 |
+| `test_security.py` | `hash_password`、`verify_password`、`create_token`、鉴权收口 | 明文落库、错误口令通过、伪造签名；缺 `exp`、禁用账号返 401、`Bearer` 大小写误判 |
+| `test_condition.py` | 六档枚举、别名归一、三键兼容 | 「95新」「9.5成新」没归到六档；旧键 `成色` 读不到 |
+| `test_pricing.py` | `percentile`、`summarize`、`choose_comparable` | 用均值代替中位数、区间颠倒、0/负价混进样本、降级链标志缺失 |
+| `test_error_registry.py` | `ERROR_REGISTRY`、429/403 外壳 | 错误的业务码没登记（落成 500）、429 没带 `Retry-After` |
+| `test_ratelimit.py` | 滑动窗口、计数键、429 依赖 | 窗口不滑动、跨键串额度、`Remaining` 变负、同名不同额度 |
 
-合计 **123 条**，全部是纯函数级，无数据库、无网络、无模型调用。
+合计 **210 条**，全部是纯函数级（`test_ratelimit` 用假时钟与假请求），无数据库、无网络、无模型调用。
+PR #16 合入后为 **239 条**（文案接口那部分先不在此表）。
 
 ## 三、用例不是凑数的：一次变异验证
 
@@ -46,6 +51,14 @@ FAILED tests/test_agent_filter.py::test_base_where_keeps_on_sale_even_when_other
 改回来即恢复全绿。这一步的意义是：**用例确实盯着「只查在售」这条线**，
 不是写一排恒真的断言。硬过滤是检索的唯一安全边界，它被绕过时，模型抽错条件就能把下架商品带出来。
 
+**第二次变异（12/15，柯燕纯）**：把限频判断的 `>=` 故意改成 `>`，再跑：
+
+```
+12 failed, 198 passed, 1 warning in 3.89s
+```
+
+12 条全在 `test_ratelimit.py`。说相同一件事：这批用例能抓住「边界差一」的错误。`1 warning` 是 starlette TestClient 的弃用提示，与用例无关。
+
 ## 四、没测的部分（不当作已完成）
 
 - **数据库相关**：`search_products` 的 SQL 拼装结果、分页与排序，需要真库，留给冒烟与压测覆盖。
@@ -54,10 +67,12 @@ FAILED tests/test_agent_filter.py::test_base_where_keeps_on_sale_even_when_other
 - **模型真实输出**：单测只覆盖「模型输出不合法时怎么办」，模型本身抽得准不准由
   `docs/alpha/agent-search-test.md` 的四类手工抽测负责。
 
-## 五、截图清单（交给博客用）
+## 五、截图清单（含已入库）
 
-1. 终端执行 `python -m pytest` 的完整输出，含 `123 passed` 那一行。
-2. 上面的变异验证输出（`2 failed, 121 passed`）。
-3. GitHub Actions 里「单元测试」这一步变绿的记录。
+| 图 | 文件 | 内容 |
+| --- | --- | --- |
+| 图 1 | `docs/beta/img/test-01-pytest-210.png` | 全绿：`210 passed, 1 warning in 7.67s`（12/15，柯燕纯本机） |
+| 图 2 | `docs/beta/img/test-02-mutation-12-failed.png` | 变异：`12 failed, 198 passed in 3.89s` |
+| 图 3 | `docs/beta/img/test-03-ratelimit-429.png` | 限频连发 62 次：60×200，第 61、62 次 429 |
 
-三张图放在博客「自动化单元测试」一节，按顺序对应：规模、有效性、接入门禁。
+另有 GitHub Actions「单元测试」一步变绿的记录待截（CI 侧动态截图，本机截不了）。
