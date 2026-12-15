@@ -18,6 +18,7 @@ from core.response import BizError
 from models.agent_session import AgentSession
 from models.campus import Campus
 from modules.agent import llm
+from modules.products.condition import extract_condition
 
 # 排序白名单：只允许枚举值，禁止把用户输入拼进 ORDER BY。
 SORT_CLAUSES = {
@@ -144,12 +145,18 @@ def _extract_price(text_q: str) -> tuple[Decimal | None, Decimal | None, str]:
             _PRICE_UNIT.sub(" ", text_q, count=1),
         )
 
-    match = _BARE_NUMBER.search(text_q)
-    if match:
+    for match in _BARE_NUMBER.finditer(text_q):
+        # 「27 寸」「2025 版」是商品规格，不是售价；裸数字后接规格单位时跳过。
+        suffix = text_q[match.end() :].lstrip()
+        if re.match(
+            r"(?:寸|英寸|ml|ML|G|GB|键|代|版|款|年|成新)",
+            suffix,
+        ):
+            continue
         return (
             None,
             Decimal(match.group(1)),
-            _BARE_NUMBER.sub(" ", text_q, count=1),
+            f"{text_q[: match.start()]} {text_q[match.end() :]}",
         )
 
     return None, None, text_q
@@ -299,9 +306,10 @@ def build_cards(rows: list[dict], cond: AiCondition) -> list[dict]:
     cards: list[dict] = []
     for row in rows:
         attrs = _safe_attributes(row.get("attributes"))
+        condition = extract_condition(attrs)
 
         missing: list[str] = []
-        if "condition" not in attrs:
+        if condition is None:
             missing.append("成色")
         if not row.get("cover_url"):
             missing.append("实拍图")
@@ -314,8 +322,8 @@ def build_cards(rows: list[dict], cond: AiCondition) -> list[dict]:
             matched.append(f"{fmt_money(cond.price_max)}元以内")
         if row.get("campus_short_name"):
             matched.append(row["campus_short_name"])
-        if attrs.get("condition"):
-            matched.append(str(attrs["condition"]))
+        if condition:
+            matched.append(condition)
         if cond.keyword and cond.keyword in (row.get("title") or ""):
             matched.append(cond.keyword)
 

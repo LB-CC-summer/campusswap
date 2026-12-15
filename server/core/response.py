@@ -26,11 +26,13 @@ class BizError(Exception):
         msg: str,
         biz_code: Optional[str] = None,
         retry_after: Optional[float] = None,
+        data: Any = None,
     ):
         self.status = status
         self.msg = msg
         self.biz_code = biz_code
         self.retry_after = retry_after
+        self.data = data
         super().__init__(msg)
 
 
@@ -39,9 +41,10 @@ def fail(
     msg: str,
     biz_code: Optional[str] = None,
     retry_after: Optional[float] = None,
+    data: Any = None,
 ) -> None:
     """在路由或服务层抛业务错误，由全局异常处理器统一输出外壳。"""
-    raise BizError(status, msg, biz_code, retry_after=retry_after)
+    raise BizError(status, msg, biz_code, retry_after=retry_after, data=data)
 
 
 def ok(data: Any = None, msg: str = "success") -> dict:

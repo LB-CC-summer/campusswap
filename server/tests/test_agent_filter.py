@@ -96,3 +96,30 @@ def test_base_where_campus_and_category_are_exact_match():
     assert "p.campus_id = :campus_id" in where
     assert "p.category_id = :category_id" in where
     assert params == {"campus_id": 2, "category_id": 7}
+
+
+def test_base_where_keyword_searches_title_and_description():
+    where, _ = _base_where(AiCondition(keyword="显示器"))
+    assert "p.title LIKE :kw" in where
+    assert "COALESCE(p.description, '') LIKE :kw" in where
+
+
+def test_base_where_keeps_zero_price_bound():
+    # 0 元是合法边界，不能被 `if price` 这类真值判断吞掉
+    where, params = _base_where(AiCondition(price_max=Decimal("0")))
+    assert "p.price <= :price_max" in where
+    assert params["price_max"] == Decimal("0")
+
+
+def test_base_where_every_bound_parameter_has_a_placeholder():
+    cond = AiCondition(
+        keyword="50%",
+        campus_id=2,
+        category_id=7,
+        price_min=Decimal("10"),
+        price_max=Decimal("300"),
+    )
+    where, params = _base_where(cond)
+    assert set(params) == {"kw", "campus_id", "category_id", "price_min", "price_max"}
+    for name in params:
+        assert f":{name}" in where
