@@ -99,6 +99,9 @@ CTX = {
     "password": None,
     "timeout": 30.0,
     "ssl": None,
+    # 本次运行成功上传落盘的文件名（后端用 uuid 重命名，磁盘文件名不带 loadtest 前缀，
+    # 只能在上传响应里拿到 path，所以在这里记账，留给 cleanup 打印）
+    "uploaded": [],
 }
 
 LOCK = threading.Lock()
@@ -272,13 +275,20 @@ def do_upload(index):
     raw, ctype = build_multipart(
         "file", f"{UPLOAD_TAG}-{index}-{uuid.uuid4().hex[:8]}.png", content, "image/png"
     )
-    return http_json(
+    status, elapsed, data = http_json(
         "POST",
         "/api/upload",
         raw=raw,
         headers={"Content-Type": ctype},
         token=CTX["token"],
     )
+    if status == 200 and isinstance(data, dict):
+        path = (data.get("data") or {}).get("path") or ""
+        name = str(path).rsplit("/", 1)[-1]
+        if name:
+            with LOCK:
+                CTX["uploaded"].append(name)
+    return status, elapsed, data
 
 
 def do_publish(index, image_url=None):
@@ -376,6 +386,9 @@ def run_parallel(fn, total, concurrency):
 
 def probe_bcrypt_cost(rounds=5):
     """单线程测登录的纯基线：不打并发，只量一次请求的墙钟时间。"""
+    if not SEED_ACCOUNTS:
+        # 必须先 seed_login_accounts()；没有账号时返回 None，而不是除零崩溃
+        return None
     samples = []
     for i in range(rounds):
         status, elapsed, _ = do_login(i)
@@ -396,42 +409,72 @@ def probe_bcrypt_cost(rounds=5):
 # ------------------------------------------------------------------ 清理
 
 def cleanup():
-    """按标题前缀找压测商品并标记 removed。
+    """按标题前缀找压测商品并调用 PATCH 标记 removed，返回是否清理干净。
 
-    为什么不硬删：`product_image` 有外键，`status='removed'` 是项目本来就有的
-    软删状态（集市列表按 on_sale 过滤，详情页对 removed 有处理），
-    用它清理既不破坏外键，也不会让「清理脚本」自己成为新的数据事故。
-    真要物理删除，用 --hard-delete（会先删 product_image）。
+    2026-12-17 线上实测：后端 `PATCH /api/products/{id}` 目前只实现了
+    「草稿→上架」，对 on_sale 商品传 `{"status": "removed"}` 会返回
+    409 INVALID_STATE（"只有草稿可以上架"）——卖家下架接口尚未落地。
+    所以这里**不谎报成功**：逐条统计 HTTP 结果，失败时打印服务器端 SQL，
+    并返回 False，由 main 以非零退出码结束。
     """
     print("\n清理压测数据…")
     if not CTX["token"]:
         print("  跳过：没有 token，清不了（清理也要求登录）")
-        return
+        return False
     removed = 0
+    failed = 0
+    seen = 0
+    rejected = {}
     page = 1
     while page <= 20:
         status, _, data = http_json(
             "GET", f"/api/products?page={page}&pageSize=50", token=CTX["token"]
         )
         if status != 200 or not data:
-            break
+            print(f"  列表第 {page} 页返回 HTTP {status}，无法确认是否还有残留")
+            return False
         items = (data.get("data") or {}).get("list") or []
         if not items:
             break
         hit = [p for p in items if str(p.get("title", "")).startswith(TITLE_PREFIX)]
+        seen += len(hit)
         for p in hit:
             pid = p.get("id")
-            st, _, _ = http_json(
+            # 2026-12-17 实测：schemas.ProductPatchIn.status 校验器只接受 draft/on_sale，
+            # 传 removed 在进路由前就被请求校验挡掉（HTTP 400「参数不合法」）；就算过了校验，
+            # router.update_product 也只实现了草稿上架。这里如实统计并打印，不谎报「已清理」。
+            st, _, resp = http_json(
                 "PATCH", f"/api/products/{pid}", body={"status": "removed"}, token=CTX["token"]
             )
             if st == 200:
                 removed += 1
+            else:
+                failed += 1
+                rejected[st] = rejected.get(st, 0) + 1
+                if failed == 1 and isinstance(resp, dict):
+                    msg = resp.get("msg") or resp.get("detail") or ""
+                    print(f"  首条失败样例：id={pid} HTTP {st} msg={msg}")
         page += 1
-    print(f"  已软删 {removed} 条（status=removed）")
+    print(f"  发现「{TITLE_PREFIX}」商品 {seen} 条：已软删 {removed} 条，失败 {failed} 条 {rejected or ''}")
+
+    if failed:
+        print("  原因：PATCH /api/products/{id} 的 status 校验只接受 draft/on_sale，且只实现了草稿上架；")
+        print("       卖家下架/`removed` 接口尚未落地（removed 仅存在于枚举与我的发布查询白名单）。")
+        print("  请在有库权限的机器上执行（先 mysqldump 备份 product / product_image / favorite）：")
+        print("    DELETE FROM product WHERE title LIKE '压测样机%';")
+        print("    -- fk_image_product / fk_fav_product 都是 ON DELETE CASCADE，关联行随商品删除")
+        print("  压测期间注册的账号脚本不删：邮箱形如 lt<时间戳>@gdut.edu.cn，nickname=压测账号。")
 
     if CTX["account"]:
         print(f"  压测账号：{CTX['account']}（保留，方便复查；如要删账号请手动处理）")
-    print("  提示：上传接口落盘的图片在 server/uploads/，按文件名前缀 loadtest 手动清。")
+    uploaded = CTX.get("uploaded") or []
+    if uploaded:
+        print(f"  本次上传落盘 {len(uploaded)} 个文件（后端 uuid 重命名，磁盘文件名不带 loadtest 前缀）；")
+        print("  在服务器 server/uploads/ 下清理：")
+        print("    rm -f " + " ".join(uploaded))
+    else:
+        print("  提示：上传接口把文件重命名为 uuid，磁盘名不带 loadtest 前缀；本次运行未记录到上传文件名。")
+    return failed == 0
 
 
 # ------------------------------------------------------------------ 输出
@@ -515,8 +558,7 @@ def main():
         if not prepare_publisher():
             print("  [中止] 无法登录，清理需要登录")
             return 2
-        cleanup()
-        return 0
+        return 0 if cleanup() else 4
 
     if not prepare_publisher():
         print("  [中止] 发布账号登录失败，写路径都要求登录")
@@ -526,19 +568,20 @@ def main():
     names = ["login", "upload", "publish"] if args.endpoint == "all" else [args.endpoint]
 
     if "login" in names:
-        if args.probe_cost:
-            print("\n  单线程基线（bcrypt 纯成本，不含并发）…")
-            cost = probe_bcrypt_cost()
-            if cost:
-                print(f"     {cost['rounds']} 次登录：最快 {cost['min']}ms ｜ 中位 {cost['median']}ms ｜ 最慢 {cost['max']}ms")
-                print("     这组数字是硬件常数，用来解释下面的并发结果；它不是接口性能上限。")
-        if seed_login_accounts(args.accounts):
+        # 先播种账号再测基线：probe_bcrypt_cost() 依赖 SEED_ACCOUNTS，顺序反了会除零
+        if not seed_login_accounts(args.accounts):
+            print("  [跳过] 没有可用的登录账号")
+        else:
+            if args.probe_cost:
+                print("\n  单线程基线（bcrypt 纯成本，不含并发）…")
+                cost = probe_bcrypt_cost()
+                if cost:
+                    print(f"     {cost['rounds']} 次登录：最快 {cost['min']}ms ｜ 中位 {cost['median']}ms ｜ 最慢 {cost['max']}ms")
+                    print("     这组数字是硬件常数，用来解释下面的并发结果；它不是接口性能上限。")
             print(f"\n  压测 login @ {args.concurrency} 并发…")
             r = run_parallel(do_login, args.count, args.concurrency)
             rows.append(("login", r, args.concurrency))
             print_result("login", r)
-        else:
-            print("  [跳过] 没有可用的登录账号")
 
     if "upload" in names:
         print(f"\n  压测 upload @ {args.concurrency} 并发…")
@@ -569,7 +612,8 @@ def main():
         print_markdown(rows)
 
     if args.cleanup:
-        cleanup()
+        if not cleanup():
+            return 4
     elif "publish" in names:
         print()
         print(f"  已写入约 {args.count} 条「{TITLE_PREFIX}」商品。清理：加 --cleanup-only 再跑一次。")

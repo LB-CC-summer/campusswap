@@ -123,6 +123,70 @@ def test_title_prefix_is_distinguishable_from_seed_data():
     assert len(ltw.TITLE_PREFIX) >= 3
 
 
+# ---------------------------------------------------------------- 清理与基线
+# 2026-12-17 线上实跑踩到的两个坑，补成离线用例，防止回归：
+#   1) cleanup() 对 on_sale 商品发 PATCH status=removed，后端回 409，脚本却打印「已软删 0 条」并退出 0；
+#   2) --probe-cost 在 seed_login_accounts() 之前调用，SEED_ACCOUNTS 为空导致 ZeroDivisionError。
+
+
+def test_probe_bcrypt_cost_returns_none_without_seed_accounts(monkeypatch):
+    monkeypatch.setattr(ltw, "SEED_ACCOUNTS", [])
+    assert ltw.probe_bcrypt_cost() is None
+
+
+def test_cleanup_reports_failure_when_patch_rejected(monkeypatch, capsys):
+    calls = []
+
+    def fake_http_json(method, path, **kw):
+        calls.append((method, path, kw.get("body")))
+        if method == "GET":
+            # 只有第一页有数据；后续页返回空列表，模拟真实分页到末尾
+            if "page=1&" in path:
+                return 200, 0.0, {"data": {"list": [
+                    {"id": 1027, "title": ltw.TITLE_PREFIX + " 0000"},
+                    {"id": 1028, "title": ltw.TITLE_PREFIX + " 0001"},
+                    {"id": 1001, "title": "真实商品·不相关"},
+                ]}}
+            return 200, 0.0, {"data": {"list": []}}
+        # 线上真实返回：校验器只认 draft/on_sale，removed 被参数校验挡下 → 400 参数不合法
+        return 400, 0.0, {"code": 400, "msg": "参数不合法"}
+
+    monkeypatch.setattr(ltw, "http_json", fake_http_json)
+    monkeypatch.setattr(ltw, "CTX", {"token": "t", "account": "lt@example.com", "uploaded": []})
+    ok = ltw.cleanup()
+    out = capsys.readouterr().out
+    assert ok is False
+    assert "失败 2 条" in out
+    assert "参数不合法" in out
+    assert "接口尚未落地" in out
+    # 只对两个压测前缀商品发 PATCH，不碰真实商品
+    assert [c[1] for c in calls if c[0] == "PATCH"] == [
+        "/api/products/1027", "/api/products/1028"
+    ]
+
+
+def test_cleanup_succeeds_when_all_patches_are_200(monkeypatch):
+    def fake_http_json(method, path, **kw):
+        if method == "GET":
+            return 200, 0.0, {"data": {"list": [{"id": 9, "title": ltw.TITLE_PREFIX + " 0000"}]}}
+        return 200, 0.0, {"code": 200}
+
+    monkeypatch.setattr(ltw, "http_json", fake_http_json)
+    monkeypatch.setattr(ltw, "CTX", {"token": "t", "account": None, "uploaded": ["abc.png"]})
+    assert ltw.cleanup() is True
+
+
+def test_do_upload_records_server_side_filename(monkeypatch):
+    def fake_http_json(method, path, **kw):
+        return 200, 0.0, {"data": {"url": "http://x/uploads/deadbeef.png", "path": "/uploads/deadbeef.png"}}
+
+    monkeypatch.setattr(ltw, "http_json", fake_http_json)
+    monkeypatch.setattr(ltw, "CTX", {"token": "t", "uploaded": []})
+    status, _, _ = ltw.do_upload(1)
+    assert status == 200
+    assert ltw.CTX["uploaded"] == ["deadbeef.png"]
+
+
 # ---------------------------------------------------------------- 巡检结论
 
 
