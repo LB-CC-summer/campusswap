@@ -223,7 +223,7 @@ function pickItem(text: string, campusName: string | null): string {
   s = s.replace(/带(?:电源线|电源|数据线|充电器|包装盒|包装|盒|说明书|配件|原装线)/g, '')
   // 出售动词：从开头剥掉「毕业出」「出一个」这类前缀，否则标题会变成「毕业出台灯」
   s = s.replace(/^(毕业|闲置)?(出|售|卖|转让|转|甩卖|清仓|清)/, '')
-  s = s.replace(/^[一1]\s*[本个件台部只把]/, '')
+  s = s.replace(/^(?:[一1]\s*[本个件台部只把]|个(?!护))/, '')
   s = s.replace(/[，,。.！!？?、；;：:\s]/g, '')
   // 成色词整段剥掉后可能只剩一个「的」（「全新未拆的台灯」→「的台灯」、「台灯挺好用的」→「台灯的」）
   s = s.replace(/^的+|的+$/g, '')
@@ -261,9 +261,13 @@ export function mockCopyDraft(payload: {
   /** 原文自己写了「带电源线 / 带包装」，也算卖点，不必再追问配件 */
   const hasAccessory = Boolean(accessoryFromAnswer) || /带(?:电源线|电源|数据线|充电器|包装盒|包装|盒|说明书|配件|原装线)/.test(raw)
 
+  // 追问的答案也拼进了原文（让 asks 判据和描述能看到），型号又按 ask 键进了
+  // attributes；两处都出现会让标题变成「罗技鼠标M185 M185 仅面交」，品名里去掉它（走查 R-2）
+  const itemName = model && item.includes(model) ? item.replace(model, '').trim() : item
+
   // 标题公式：物品名 + 型号 + 成色 + 卖点 + 履约（模板文第五节），限 4–28 字
   const titleParts = [
-    item,
+    itemName,
     model,
     condition,
     hasAccessory ? '含配件' : '',

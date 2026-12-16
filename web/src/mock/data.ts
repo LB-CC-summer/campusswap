@@ -53,6 +53,18 @@ export const mockCategories: Category[] = [
   { id: 7, name: '手机平板', parentId: 1 },
   { id: 8, name: '专业课教材', parentId: 2 },
   { id: 9, name: '公共课教材', parentId: 2 },
+  // 12/16 R-4 裁决：PM 给 seed.sql 补了 10 个二级（生活 5 / 运动 4 / 其他 1）；
+  // Mock 必须镜像种子，否则本地复测「生活/运动/其他能生成」还是卡旧数据
+  { id: 10, name: '宿舍电器', parentId: 3 },
+  { id: 11, name: '灯具', parentId: 3 },
+  { id: 12, name: '收纳家具', parentId: 3 },
+  { id: 13, name: '厨具', parentId: 3 },
+  { id: 14, name: '个护', parentId: 3 },
+  { id: 15, name: '健身器材', parentId: 4 },
+  { id: 16, name: '球类', parentId: 4 },
+  { id: 17, name: '骑行', parentId: 4 },
+  { id: 18, name: '户外', parentId: 4 },
+  { id: 19, name: '其他闲置', parentId: 5 },
 ]
 
 const campusOf = (id: number) => mockCampuses.find((c) => c.id === id) ?? mockCampuses[0]

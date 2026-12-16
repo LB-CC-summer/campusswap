@@ -2,14 +2,14 @@
 /**
  * 追问卡（草稿态）。
  *
- * 走查 P1-3：原来三项各占一行控件、退出是灰色小字「不用了」，在手机上像一张表格。
- * 现在一个输入框答完，服务端自己抽（成色也在这句话里，前端不解析）；
+ * 按 `asks` 顺序一次问一项（契约 3.5「按 asks 顺序追问」）：父级把这一句按
+ * 当前这一项的键写进 attributes，答案累积、每次请求全量带上（走查 R-2/R-3）。
+ * 一次一项仍然只用这一个输入框，不做三项各占一行的表格（走查 P1-3）。
  * 关闭走右上角 ×，关掉后父级留一行「补两句更准 ›」能回来。
- *
- * 走查 P0-2：成色只留一个可编辑入口——表单（或草稿卡）已经选了成色，
- * 父级会把 `condition` 从 asks 里过滤掉，卡片就不问第二遍。
+ * 成色只留一个可编辑入口：草稿已经选了成色，父级把 condition 从 asks 过滤掉。
  */
 import { computed, ref } from 'vue'
+import { copyAskText } from '@/types/api'
 import type { CopyAsk } from '@/types/api'
 
 const props = defineProps<{
@@ -24,22 +24,19 @@ const emit = defineEmits<{
 
 const text = ref('')
 
-const hasCondition = computed(() => props.asks.includes('condition'))
+/** 当前要答的那一项；父级答完一项会更新 asks，卡片自动切到下一项 */
+const current = computed<CopyAsk>(() => props.asks[0] ?? 'usage')
+const currentText = computed(() => copyAskText[current.value])
 
 const hint = computed(() =>
-  hasCondition.value
-    ? '成色、用了多久、有没有磕碰，一句说完就行'
-    : '用了多久、有没有划痕，答一句就行',
+  props.asks.length > 1
+    ? `还差 ${props.asks.length} 项，先补「${currentText.value.label}」，答完接着下一项`
+    : `最后一项：${currentText.value.label}`,
 )
 
-/** 按第一个要问的项给例子，别在只剩「型号」时还在提示写成色 */
-const placeholder = computed(() => {
-  const first = props.asks[0]
-  if (first === 'condition') return '例如：八成新，用了一年'
-  if (first === 'model') return '例如：M185、第七版'
-  if (first === 'accessory') return '例如：带电源线、包装盒'
-  return '例如：用了一年，灯罩有一道细痕'
-})
+const placeholder = computed(() =>
+  current.value === 'condition' ? '例如：八成新、几乎全新' : currentText.value.placeholder,
+)
 
 function submit() {
   const v = text.value.trim()

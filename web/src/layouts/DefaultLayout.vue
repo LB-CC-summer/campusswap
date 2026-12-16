@@ -11,16 +11,19 @@ const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
 
+// 第四个 tab「我的」：W-4 范围决定（scope-decisions 12/16），加入口后删掉 Me.vue 里的欠条
 const tabs = [
   { name: 'market', label: '集市', icon: '▤' },
   { name: 'agent', label: '找物', icon: '◎' },
   { name: 'publish', label: '发布', icon: '＋' },
+  { name: 'me', label: '我的', icon: '◉' },
 ] as const
 
 const activeTab = computed(() => {
   const n = String(route.name ?? '')
   if (n === 'agent') return 'agent'
   if (n === 'publish') return 'publish'
+  if (n === 'me') return 'me'
   return 'market'
 })
 
@@ -39,7 +42,7 @@ function go(name: string) {
       </router-link>
       <div class="header__right">
         <router-link v-if="!user.isLoggedIn" :to="{ name: 'login' }" class="header__link">登录</router-link>
-        <!-- 昵称点进「我的」，那里才有退出登录——本期不发第四个 tab，入口只能放这儿 -->
+        <!-- 昵称也点进「我的」；W-4 起底部第四个 tab 也是「我的」 -->
         <router-link v-else :to="{ name: 'me' }" class="header__user" title="我的账号">
           {{ user.user?.nickname }}<span class="header__chev">›</span>
         </router-link>
@@ -147,7 +150,7 @@ function go(name: string) {
   bottom: 0;
   z-index: var(--z-nav);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-surface);

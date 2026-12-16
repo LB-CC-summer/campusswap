@@ -69,6 +69,26 @@ const draftReady = ref(false)
 const askCard = ref<InstanceType<typeof CopyAskCard> | null>(null)
 
 /**
+ * 追问回答按 ask 键累积（走查 R-2/R-3）：每项只认自己的键（型号 → model、
+ * 配件 → accessory…），每次请求把全部答案一起带上，前一项不会被后一项冲掉。
+ * 成色不写进 `attributes.condition`——它必须是六档字面量（契约 3.2.1）；
+ * 成色的回答只进 text，由服务端抽成六档后经 `prefill.condition` 回填。
+ */
+const askAnswers = ref<Partial<Record<CopyAsk, string>>>({})
+
+/**
+ * 上一次「应用生成结果」写进表单的标题/描述。
+ * 表单值跟它不一样，就说明用户手改过——答追问（R-1）与重新生成（R-6）
+ * 都以这一份判断为准，不去比较谁对。
+ */
+const applied = reactive({ title: '', description: '' })
+const draftEdited = computed(
+  () => form.title !== applied.title || form.description !== applied.description,
+)
+/** 手改过时点「重新生成」先停一下（R-6）；确认后才覆盖 */
+const regenConfirm = ref(false)
+
+/**
  * 定价与文案两个接口都要求**二级类目**，传一级直接 400（契约 2.1）。
  * 页面允许「不细分（归入大类）」发布，所以要把「是不是二级」单独算出来，
  * 给两个辅助组件当开关：不是二级就不请求，也不显示半成品。
@@ -155,11 +175,18 @@ const askSlot = computed<'none' | 'open' | 'closed'>(() => {
  *
  * - 标题与描述是**生成结果**，直接覆盖——用户点生成就是为了换文案，改不改由他决定；
  * - `prefill` 只在字段**空着**的时候填（契约 3.5：已有值不覆盖，这是体验事故高发点）；
- * - 成色只有空着才填，值是六档之一，直接塞进下拉不做别名映射（契约 3.2.1）。
+ * - 成色只有空着才填，值是六档之一，直接塞进下拉不做别名映射（契约 3.2.1）；
+ * - `keepEdited`（答追问时传）：用户手改过标题 / 描述就不覆盖——追问是「补一项信息」，
+ *   不是「换一版文案」（走查 R-1）。
  */
-function applyDraft(draft: CopyDraft) {
-  form.title = draft.title
-  form.description = draft.description
+function applyDraft(draft: CopyDraft, opts: { keepEdited?: boolean } = {}) {
+  const keepEdited = opts.keepEdited === true && draftEdited.value
+  if (!keepEdited) {
+    form.title = draft.title
+    form.description = draft.description
+    applied.title = draft.title
+    applied.description = draft.description
+  }
 
   if (draft.prefill.price != null && form.price === '') {
     form.price = String(draft.prefill.price)
@@ -227,6 +254,8 @@ async function generate() {
       attributes: form.condition ? { condition: form.condition } : {},
     })
     applyDraft(draft)
+    askAnswers.value = {}
+    regenConfirm.value = false
     mode.value = 'draft'
   } catch (e) {
     const msg = e instanceof Error ? e.message : '文案生成失败，可以直接手写'
@@ -237,18 +266,56 @@ async function generate() {
   }
 }
 
-/** 追问：一句话答完，服务端自己抽，前端不解析（走查 P1-3） */
+/** 重新生成：手改过标题/描述就先确认（R-6），没改过直接重来 */
+function requestRegenerate() {
+  if (generating.value) return
+  if (draftEdited.value) {
+    regenConfirm.value = true
+    return
+  }
+  void generate()
+}
+
+function confirmRegenerate() {
+  regenConfirm.value = false
+  void generate()
+}
+
+function cancelRegenerate() {
+  regenConfirm.value = false
+}
+
+/** 追问答案里允许进 attributes 的键（condition 必须六档，不在此列） */
+const ASK_ATTR_KEYS = ['model', 'usage', 'defect', 'accessory'] as const
+
+/**
+ * 答追问：把这一句按**当前问的 ask 键**写进 attributes，累积保存，
+ * 每次请求全量带上（走查 R-2/R-3）。
+ * 成色不写 attributes.condition——自由句会让后端按六档校验报 400；
+ * 成色的回答只拼进 text，由服务端抽取后经 prefill.condition 回填（契约 3.2.1）。
+ * 手改过的标题 / 描述不覆盖（R-1），没改过就照常更新。
+ */
 async function onAskSubmit(answer: string) {
-  if (!subCategoryId.value || updating.value) return
+  const ask = visibleAsks.value[0]
+  if (!ask || !subCategoryId.value || updating.value) return
+  const next: Partial<Record<CopyAsk, string>> = { ...askAnswers.value, [ask]: answer }
+  const attrs: Record<string, string> = {}
+  if (form.condition) attrs.condition = form.condition
+  for (const key of ASK_ATTR_KEYS) {
+    const v = next[key]?.trim()
+    if (v) attrs[key] = v
+  }
   updating.value = true
   try {
     const draft = await generateCopy({
-      text: `${text.value.trim()} ${answer}`.slice(0, 200),
+      // 原文 + 历次全部答案：答过的越多，后端越不会回头再问同一项
+      text: [text.value.trim(), ...Object.values(next)].join(' ').slice(0, 200),
       categoryId: subCategoryId.value,
       campusId: form.campusId,
-      attributes: form.condition ? { condition: form.condition } : {},
+      attributes: attrs,
     })
-    applyDraft(draft)
+    askAnswers.value = next
+    applyDraft(draft, { keepEdited: true })
     askCard.value?.reset()
     ElMessage.success('已补进草稿')
   } catch (e) {
@@ -377,9 +444,21 @@ function toEntry() {
     <template v-else-if="mode === 'draft'">
       <div class="draftbar">
         <span class="draftbar__k">草稿，可直接改</span>
-        <button class="draftbar__re" type="button" :disabled="generating" @click="generate">
+        <button class="draftbar__re" type="button" :disabled="generating" @click="requestRegenerate">
           {{ generating ? '生成中…' : '重新生成' }}
         </button>
+      </div>
+
+      <!-- R-6：手改过标题 / 描述的重新生成先确认；取消就什么都不动 -->
+      <div v-if="regenConfirm" class="regen-mask" role="dialog" aria-modal="true" aria-label="确认重新生成">
+        <div class="regen-box">
+          <p class="regen-title">重新生成会覆盖你改过的标题和描述</p>
+          <p class="regen-desc">想保留手改的内容点取消；确认就用新一版文案替换。</p>
+          <div class="regen-actions">
+            <button class="btn btn--ghost" type="button" @click="cancelRegenerate">取消</button>
+            <button class="btn btn--primary" type="button" @click="confirmRegenerate">覆盖并重新生成</button>
+          </div>
+        </div>
       </div>
 
       <PublishDraftCard
@@ -645,6 +724,45 @@ function toEntry() {
   color: var(--color-primary);
   font-size: var(--font-size-sm);
   cursor: pointer;
+}
+
+/* 重新生成覆盖确认（R-6） */
+.regen-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-20);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.regen-box {
+  width: min(100%, 320px);
+  padding: var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.regen-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-1);
+}
+
+.regen-desc {
+  margin: var(--space-6) 0 var(--space-14);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-2);
+}
+
+.regen-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
 }
 
 .price-hint {

@@ -7,13 +7,12 @@ import { useCampusStore } from '@/stores/campus'
 /**
  * 「我的」页
  * -----------------------------------------------------------------------------
- * 本期唯一的实际用途：**退出登录**。
- * 演示现场要换账号（比如试注册、看游客态），没有入口就只能清缓存或开无痕，
- * 所以这一页虽然不在 PM 的页面清单里，但退出登录这个动作必须能走通。
+ * W-4（12/16 范围裁决）：底部第四个 tab 加「我的」；原来那句「我的发布、我的收藏、
+ * 交易记录与安全提示，将在 beta 阶段接入」整句删掉——beta 自己说「将在 beta 接入」，
+ * 是页面对自己的一句欠条，不留。
  *
- * 原来这里有「统计四格（发布 5 / 收藏 12 / 买 1 / 卖 1）」和四项菜单，
- * 全部指向不存在的路由，数字也是写死的。本期既然不做这些页面，
- * 就不该摆出来——点进去 404 或者看到假数字，比没有入口更糟。
+ * 当前页面是账号信息 + 退出登录；W-1（我的发布）/ W-2（我的收藏）/ W-3（安全提示）
+ * 按 scope-decisions 的排期再往这页加。
  */
 const user = useUserStore()
 const campus = useCampusStore()
@@ -42,10 +41,6 @@ async function handleLogout() {
       </div>
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>
     </section>
-
-    <p class="hint">
-      本期只开放<b>集市、找物、发布</b>三个入口。我的发布、我的收藏、交易记录与安全提示，将在 beta 阶段接入。
-    </p>
 
     <button v-if="user.isLoggedIn" class="btn btn--ghost btn--block logout" type="button" @click="handleLogout">
       退出登录
@@ -84,21 +79,6 @@ async function handleLogout() {
 
 .profile .btn {
   margin-left: auto;
-}
-
-.hint {
-  margin: var(--space-12) 0 0;
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
-  color: var(--color-text-3);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-normal);
-}
-
-.hint b {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-2);
 }
 
 .logout {
