@@ -14,6 +14,7 @@ from modules.agent.router import router as agent_router
 from modules.auth.router import router as auth_router
 from modules.campus.router import router as campus_router
 from modules.category.router import router as category_router
+from modules.favorites.router import router as favorites_router
 from modules.products.router import router as products_router
 from modules.upload.router import router as upload_router
 from modules.users.router import router as users_router
@@ -35,6 +36,7 @@ app.include_router(campus_router)
 app.include_router(category_router)
 app.include_router(users_router)
 app.include_router(products_router)
+app.include_router(favorites_router)
 app.include_router(upload_router)
 
 # 本地图片目录：/uploads/<uuid>.jpg 直接可访问
