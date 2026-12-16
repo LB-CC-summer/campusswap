@@ -21,6 +21,7 @@ from core.response import BizError, ok
 from core.security import get_current_user
 from db.session import get_db
 from models.campus import Campus
+from models.favorite import Favorite
 from models.category import Category
 from models.product import Product, ProductImage
 from models.user import User, UserProfile
@@ -167,6 +168,17 @@ def _detail_payload(db: Session, product: Product, current_user: User | None) ->
     seller = db.get(User, product.seller_id)
     profile = db.get(UserProfile, product.seller_id) if seller else None
     is_owner = bool(current_user and current_user.id == product.seller_id)
+    is_favorited = False
+    if current_user is not None:
+        is_favorited = (
+            db.query(Favorite.id)
+            .filter(
+                Favorite.user_id == current_user.id,
+                Favorite.product_id == product.id,
+            )
+            .first()
+            is not None
+        )
 
     return {
         "id": product.id,
@@ -193,7 +205,7 @@ def _detail_payload(db: Session, product: Product, current_user: User | None) ->
         ],
         "attributes": product.attributes or {},
         "missingFields": _missing_fields(product),
-        "isFavorited": False,
+        "isFavorited": is_favorited,
         "isOwner": is_owner,
         "canContact": bool(
             current_user is not None and not is_owner and product.status in LISTABLE
@@ -352,6 +364,81 @@ def pricing_suggest(
             db, category_id=category_id, campus_id=campus_id, condition=normalized
         )
     )
+
+
+# ---------------------------------------------------------------- 我的发布
+@router.get("/api/products/mine")
+def my_products(
+    status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50, alias="pageSize"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """我的发布：当前登录用户的全部商品（含 draft / on_sale），按更新时间倒序。"""
+    allowed = ("draft", "on_sale", "reserved", "sold", "removed")
+    query = db.query(Product).filter(Product.seller_id == current_user.id)
+    if status:
+        if status not in allowed:
+            raise BizError(400, "status 参数不合法", "INVALID_PARAM")
+        query = query.filter(Product.status == status)
+
+    total = query.count()
+    rows = (
+        query.order_by(Product.updated_at.desc(), Product.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    ids = [p.id for p in rows]
+    covers = _cover_map(db, ids)
+    campus_map = {
+        c.id: c
+        for c in db.query(Campus).filter(Campus.id.in_({p.campus_id for p in rows})).all()
+    } if rows else {}
+    category_map = {
+        c.id: c
+        for c in db.query(Category).filter(Category.id.in_({p.category_id for p in rows})).all()
+    } if rows else {}
+    seller_ids = {p.seller_id for p in rows}
+    seller_map = {
+        u.id: u for u in db.query(User).filter(User.id.in_(seller_ids)).all()
+    } if rows else {}
+    profile_map = {
+        pr.user_id: pr
+        for pr in db.query(UserProfile).filter(UserProfile.user_id.in_(seller_ids)).all()
+    } if rows else {}
+
+    items = []
+    for p in rows:
+        campus = campus_map.get(p.campus_id)
+        category = category_map.get(p.category_id)
+        items.append(
+            {
+                "id": p.id,
+                "productId": p.id,
+                "title": p.title,
+                "description": p.description,
+                "price": _money(p.price),
+                "coverUrl": covers.get(p.id),
+                "status": p.status,
+                "buyDisabled": p.status != "on_sale",
+                "campusId": p.campus_id,
+                "campusName": campus.short_name if campus else None,
+                "campusShortName": campus.short_name if campus else None,
+                "categoryId": p.category_id,
+                "categoryName": category.name if category else None,
+                "supportMail": bool(p.support_mail),
+                "viewCount": p.view_count,
+                "seller": _seller_brief(seller_map.get(p.seller_id), profile_map.get(p.seller_id)),
+                "publishedAt": _iso(p.published_at),
+                "createdAt": _iso(p.created_at),
+                "updatedAt": _iso(p.updated_at),
+            }
+        )
+
+    return ok({"total": total, "page": page, "pageSize": page_size, "items": items, "list": items})
 
 
 # ---------------------------------------------------------------- 详情
