@@ -3,6 +3,9 @@
 > 归属：廖炳程｜文件边界：`deploy/`、`.github/workflows/`、`tools/`
 > 状态：**骨架已就绪，实测列留空待填**。填法见文末「怎么填」。
 
+> **2026-12-17 更新**：服务器已开机并完成一次 develop 部署 + 自检，实测记录见文末 §八。
+> 证据表（§四）第 6 项已由实跑填入；其余截图类证据与 `v0.4.0` tag 仍待 12/19 冻结时补。
+
 ---
 
 ## 一、这一版要证明什么
@@ -92,7 +95,9 @@ python3 tools/smoke_test.py --base http://127.0.0.1 --md  # 主链路 10 条（�
 | 3 | 巡检 8 项全 PASS 的截图 | `tools/checkup.py --md` | 待做 |
 | 4 | 冒烟 10/10 的截图 | `tools/smoke_test.py --md` | 待做 |
 | 5 | CI 里「单元测试条数门禁」变绿的截图 | GitHub Actions 页面 | 待做 |
-| 6 | 三条写路径压测数据 | 见 `docs/beta/perf.md` | 待做 |
+| 6 | 三条写路径压测数据 | 见 `docs/beta/perf.md` | ✅ 2026-12-17 00:41 线上实跑，三路径各 50 条 / 5 并发全 200，已回填 |
+
+> 2~4 的「文本结果」已在 §八 记下并复核（`/health` JSON、巡检 8/8、冒烟 10/10），只差截图这一道手工动作；留待 12/19 冻结时连同 tag 一起截。
 
 ---
 
@@ -143,3 +148,35 @@ systemctl reload nginx
 - 数字只填跑出来的，跑不出来就写「未执行」并说明原因
 
 > 评分看的不是「部署顺利」，是「知道自己在做什么」。
+
+---
+
+## 八、2026-12-17 线上实跑记录（实测，不补写）
+
+> 12/16 关机时线上曾返回 502；12/17 开机后按第六节/第三节口径完成一轮部署与自检。以下都是实际命令输出，时间 CST。
+
+| 时间 | 事项 | 结果 |
+| --- | --- | --- |
+| 00:22 | 数据库补丁：10 个二级类目 + 存量商品补 `attributes.condition`（赖声雄 `db/beta-1216-online-patch.sql`） | 执行成功，备份 `/root/campusswap-backup-pre-patch-1216.sql`（文件 mtime 00:22） |
+| 00:25:55 | 同步 `origin/develop`（`560e1a8`）到 `/opt/campusswap`，重启后端；nginx 重新加载（`ActiveEnterTimestamp` nginx 为 00:22:07） | `systemctl show campusswap -p ActiveEnterTimestamp` = 2026-12-17 00:25:55 CST；旧前端备份 `/root/backup-dist-20261217.tgz` 与旧手工补丁 `/root/backup-hotfix-20261217/` |
+| 00:30 左右 | 首次试跑写压测（10 条）并发现残留 | 清理测试数据：备份 `/root/backup-20261217-loadtest/tables.sql` |
+| 00:42:45 / 00:43:36 | `tools/checkup.py`（只读 8 项，`--md`，第二次带临时登录账号） | 第一次无账号 5 PASS/3 WARN；修脚本后 **8/8 PASS，0 WARN，结论「可演示」** |
+| 00:44:08 | `tools/smoke_test.py --md` 对 `http://127.0.0.1` | **10/10 通过，全绿**（注册→登录→上传→发布→列表→详情→未授权 401；本次产生 userId=43、商品 id=1107） |
+| 00:41:37–00:41:49 | `tools/load_test_write.py --allow-remote --count 50 --concurrency 5 --accounts 5 --probe-cost --md` 对 `http://159.138.9.165` | login/upload/publish 各 50 条、5 并发、全部 200、429=0、失败=0；数据已写入 `perf.md` 第六节 |
+| 00:41 后 | 清理压测与冒烟残留（SQL 备份 `/root/backup-20261217-loadtest3/`、`/root/backup-20261217-smoke/`） | `products_test=0`、`lt_accounts=0`、`products_total=22`（21 on_sale + 1 draft）、`users_total=13`、uploads 仅剩 2 张 12/04–12/05 历史文件；`/api/products` 首页前 8 条均为真实商品 |
+
+**这一轮部署暴露并已修的脚本缺陷**（都在 `fix/ops-beta-infra`，已推、CI 待刷新）：
+
+1. `tools/load_test_write.py --probe-cost`：在 `seed_login_accounts()` 之前调用 → `SEED_ACCOUNTS` 为空 → `ZeroDivisionError: integer modulo by zero`（`probe_bcrypt_cost → do_login`）。已调换顺序并在 `probe_bcrypt_cost` 加空保护（`0be9605`）。
+2. `tools/load_test_write.py --cleanup`：对 `on_sale` 商品 PATCH `{"status":"removed"}`，后端参数校验只认 `draft/on_sale` → HTTP 400「参数不合法」，脚本原先只打印「已软删 0 条」并退出 0。已改为逐条统计、打印原因与服务端清理 SQL，失败以退出码 4 结束；`do_upload` 记录后端 uuid 文件名（`0be9605`）。
+3. `tools/checkup.py` 的 5/8 项此前**永远假 WARN**：`check_pricing` 请求没带 token；`check_uploads` 读 `images/imageUrls` 而列表接口字段是 `coverUrl`。已改为先登录再查定价并带 token、图片项读 `coverUrl`（`74ca029`）。修复后线上 **8/8 PASS，0 WARN，结论「可演示」**。
+4. 测试：`server/tests` 全量 **303 passed**（`test_tools_ops.py` 32 条；新增 7 条离线用例覆盖上述缺陷）。
+
+**遗留待办（记给商品域归属人）**
+
+- `PATCH /api/products/{id}` 只实现「草稿→上架」，无卖家下架/删商品接口；`removed` 状态只存在于枚举和「我的发布」查询白名单。压测脚本的 `--cleanup` 要恢复自动清理，需商品域补一个 `on_sale → removed` 的接口（走 patch 提给赖声雄）。
+- `v0.4.0` tag 与 GitHub Release 属 12/19 冻结动作，今天未打。
+- 证据表 2/3/4 的截图需手工补；文本结果已在本节。
+- alpha 遗留第 4 条（开机拉回三个手工修复并比对归零）本轮未做——需先确认那三个修复对应哪几个文件，再做 `scp` 比对，不凭记忆宣称已归零。
+
+**备注（防止误读）**：上表时间取自服务器文件 mtime、`systemctl show -p ActiveEnterTimestamp` 和脚本输出；巡检脚本在没有账号时第 5/6/8 项为 WARN 属正常（需要 `--account` 才能验登录态接口），带账号并修好脚本后 8/8 全 PASS。`/health` 最终复核（00:44:20 左右）返回 `200 {"code":200,"msg":"success","data":{"status":"ok","db":"ok"}}`；首页 `/api/products` total=21，前 5 条为 1023 软件工程二手课本、1021 台灯替换灯泡套装、1004 宿舍台灯（可调光）、1015 桌面小风扇、1019 简易鞋架，均 on_sale。
