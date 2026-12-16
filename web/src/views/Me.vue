@@ -11,8 +11,8 @@ import { useCampusStore } from '@/stores/campus'
  * 交易记录与安全提示，将在 beta 阶段接入」整句删掉——beta 自己说「将在 beta 接入」，
  * 是页面对自己的一句欠条，不留。
  *
- * 当前页面是账号信息 + 退出登录；W-1（我的发布）/ W-2（我的收藏）/ W-3（安全提示）
- * 按 scope-decisions 的排期再往这页加。
+ * 当前页面是账号信息、安全提示入口（W-3）与退出登录；W-1（我的发布）/
+ * W-2（我的收藏）按 scope-decisions 的排期再往这页加。
  */
 const user = useUserStore()
 const campus = useCampusStore()
@@ -41,6 +41,12 @@ async function handleLogout() {
       </div>
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>
     </section>
+
+    <!-- W-3：安全提示静态页入口（原来 /safety 重定向回首页，点开没内容） -->
+    <router-link class="menu card" :to="{ name: 'safety' }">
+      <span>安全提示</span>
+      <span class="menu__chev">›</span>
+    </router-link>
 
     <button v-if="user.isLoggedIn" class="btn btn--ghost btn--block logout" type="button" @click="handleLogout">
       退出登录
@@ -79,6 +85,21 @@ async function handleLogout() {
 
 .profile .btn {
   margin-left: auto;
+}
+
+.menu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 14px 16px;
+  font-size: 14px;
+  color: var(--color-text-1);
+  text-decoration: none;
+}
+
+.menu__chev {
+  color: var(--color-text-4);
 }
 
 .logout {

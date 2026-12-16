@@ -87,6 +87,11 @@ const draftEdited = computed(
 )
 /** 手改过时点「重新生成」先停一下（R-6）；确认后才覆盖 */
 const regenConfirm = ref(false)
+/**
+ * 手填态退回入口再点生成时，若表单里已有内容先确认（R-5）。
+ * 生成会重写标题与描述，其他已填项只在空着时才补（applyDraft 的既有规则）。
+ */
+const overwriteConfirm = ref(false)
 
 /**
  * 定价与文案两个接口都要求**二级类目**，传一级直接 400（契约 2.1）。
@@ -231,7 +236,17 @@ async function focusCategory() {
   categoryBox.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
-async function generate() {
+/** 已有填写内容（从手填或草稿退回入口时，生成会重写标题与描述） */
+const hasExistingContent = computed(
+  () =>
+    form.title.trim() !== '' ||
+    form.description.trim() !== '' ||
+    form.price !== '' ||
+    form.condition !== null ||
+    images.value.length > 0,
+)
+
+async function generate(opts: { skipOverwriteConfirm?: boolean } = {}) {
   if (generating.value) return
   genError.value = ''
   catError.value = ''
@@ -242,6 +257,11 @@ async function generate() {
   }
   if (!subCategoryId.value) {
     await focusCategory()
+    return
+  }
+  // R-5：入口态已有内容（手填后「用一句话生成」或草稿改回手填再回来），先生成前确认
+  if (!opts.skipOverwriteConfirm && mode.value === 'entry' && hasExistingContent.value) {
+    overwriteConfirm.value = true
     return
   }
 
@@ -283,6 +303,15 @@ function confirmRegenerate() {
 
 function cancelRegenerate() {
   regenConfirm.value = false
+}
+
+function confirmOverwrite() {
+  overwriteConfirm.value = false
+  void generate({ skipOverwriteConfirm: true })
+}
+
+function cancelOverwrite() {
+  overwriteConfirm.value = false
 }
 
 /** 追问答案里允许进 attributes 的键（condition 必须六档，不在此列） */
@@ -434,19 +463,35 @@ function toEntry() {
         </template>
       </div>
 
-      <button class="btn btn--primary btn--block" type="button" :disabled="generating" @click="generate">
+      <button class="btn btn--primary btn--block" type="button" :disabled="generating" @click="generate()">
         {{ generating ? '生成中…' : '生成草稿' }}
       </button>
       <button class="entry__manual" type="button" @click="toManual">或者 直接填写</button>
+
+      <!-- R-5：手填过内容后回到入口再生成，先确认覆盖 -->
+      <div v-if="overwriteConfirm" class="regen-mask" role="dialog" aria-modal="true" aria-label="确认覆盖已有内容">
+        <div class="regen-box">
+          <p class="regen-title">已有填写内容，仍要生成吗</p>
+          <p class="regen-desc">生成会重写标题和描述；价格、校区、分类、成色和图片如果已经填了会保留。</p>
+          <div class="regen-actions">
+            <button class="btn btn--ghost" type="button" @click="cancelOverwrite">取消</button>
+            <button class="btn btn--primary" type="button" @click="confirmOverwrite">覆盖并生成</button>
+          </div>
+        </div>
+      </div>
     </template>
 
     <!-- ------------------------------ 草稿 ------------------------------ -->
     <template v-else-if="mode === 'draft'">
       <div class="draftbar">
         <span class="draftbar__k">草稿，可直接改</span>
-        <button class="draftbar__re" type="button" :disabled="generating" @click="requestRegenerate">
-          {{ generating ? '生成中…' : '重新生成' }}
-        </button>
+        <div class="draftbar__actions">
+          <!-- R-5：草稿态转手填，已生成内容留在同一份表单里不丢 -->
+          <button class="draftbar__re" type="button" @click="toManual">改为逐项填写</button>
+          <button class="draftbar__re" type="button" :disabled="generating" @click="requestRegenerate">
+            {{ generating ? '生成中…' : '重新生成' }}
+          </button>
+        </div>
       </div>
 
       <!-- R-6：手改过标题 / 描述的重新生成先确认；取消就什么都不动 -->
@@ -715,6 +760,13 @@ function toEntry() {
 .draftbar__k {
   font-size: var(--font-size-sm);
   color: var(--color-text-3);
+}
+
+.draftbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  white-space: nowrap;
 }
 
 .draftbar__re {

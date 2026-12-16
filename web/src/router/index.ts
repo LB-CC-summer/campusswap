@@ -60,12 +60,19 @@ const routes: RouteRecordRaw[] = [
       {
         /*
          * 「我的」本期只有一个用处：让演示时能退出登录换账号。
-         * 不做成第四个 Tab（PM 范围里没有消息/我的），入口放在顶栏昵称上。
+         * 第四个 tab 入口 12/16 已加（W-4），见 DefaultLayout.vue。
          */
         path: 'me',
         name: 'me',
         component: () => import('@/views/Me.vue'),
         meta: { title: '我的', requiresAuth: true, stage: 'p0' },
+      },
+      {
+        // W-3：安全提示原来是 redirect 回首页（等于点进去没内容），改成静态说明页
+        path: 'safety',
+        name: 'safety',
+        component: () => import('@/views/Safety.vue'),
+        meta: { title: '安全提示', stage: 'p0' },
       },
     ],
   },
@@ -76,7 +83,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/trades', redirect: '/' },
   { path: '/compare', redirect: '/' },
   { path: '/me/:rest(.*)*', redirect: '/' },
-  { path: '/safety', redirect: '/' },
   { path: '/admin/:rest(.*)*', redirect: '/' },
   { path: '/admin', redirect: '/' },
 
