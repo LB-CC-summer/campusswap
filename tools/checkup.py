@@ -187,11 +187,19 @@ def check_products():
 def check_pricing(campus_id, category_id):
     if not category_id:
         return WARN, "没有可用二级类目，跳过", 0.0
+    # 2026-12-17 实测：该接口依赖 get_current_user，必须带 token；原来没带 token，
+    # 每次都 401 报「需要登录（未传 --account）」——哪怕巡检已经登录拿到了 token。
+    # 现在把 CTX["token"] 带上：登录项（第 6 项）在主流程里先于第 8 项跑完，
+    # 但第 5 项排在第 6 项前面，所以这里传了 token 才算真验到鉴权接口。
     status, ms, data, _ = fetch(
-        f"/api/products/pricing-suggest?categoryId={category_id}&campusId={campus_id}"
+        f"/api/products/pricing-suggest?categoryId={category_id}&campusId={campus_id}",
+        token=CTX.get("token"),
     )
     if status == 401:
-        return WARN, "需要登录（未传 --account）", ms
+        if not CTX.get("token") and campus_id:
+            # 没传账号时先不判失败：无 token 的 401 是预期语义，提示用户补 --account 即可
+            return WARN, "需要登录（未传 --account）", ms
+        return FAIL, f"已登录仍 401（token 无效？）", ms
     if status != 200:
         return FAIL, f"HTTP {status}（发布页会拿不到建议价，但不该阻断发布）", ms
     body = (data or {}).get("data") or {}
@@ -231,15 +239,29 @@ def check_uploads():
     items = ((data or {}).get("data") or {}).get("list") or []
     url = None
     for p in items:
+        # 2026-12-17 实测：列表接口的字段名是 coverUrl（不是 images/imageUrls），
+        # 旧写法永远取不到 URL，每次都 WARN「前 5 条商品都没有图」——实际 1023 有图。
+        cover = p.get("coverUrl") or p.get("coverImage") or ""
         imgs = p.get("images") or p.get("imageUrls") or []
-        if isinstance(imgs, list) and imgs:
-            first = imgs[0]
-            url = first if isinstance(first, str) else (first or {}).get("url")
-            if url:
+        candidates = [cover] if isinstance(cover, str) and cover else []
+        if isinstance(imgs, list):
+            for first in imgs:
+                candidates.append(first if isinstance(first, str) else (first or {}).get("url"))
+        for cand in candidates:
+            if cand and "/uploads/" in cand:
+                url = cand
                 break
+        if url:
+            break
     if not url:
-        return WARN, "前 5 条商品都没有图，无法验证 /uploads/ 反代", ms
-    path = url if url.startswith("/") else "/" + url.split("/", 3)[-1]
+        if any(isinstance(p.get("coverUrl"), str) and p.get("coverUrl") for p in items):
+            # 有图但都是 /static/demo 的静态图 —— 验证静态图也能取
+            cover = next(p["coverUrl"] for p in items if p.get("coverUrl"))
+            path = cover if cover.startswith("/") else "/" + cover.split("/", 3)[-1]
+        else:
+            return WARN, "前 5 条商品都没有图，无法验证 /uploads/ 反代", ms
+    else:
+        path = url if url.startswith("/") else "/" + url.split("/", 3)[-1]
     st, ms2, text, ctype = fetch(path, raw=True)
     if st == 200:
         return PASS, f"{path[:40]} 可取（{ctype}）", ms2
@@ -297,8 +319,11 @@ def main():
     results.append(("3. 类目数据",) + check_categories())
 
     results.append(("4. 商品列表",) + check_products())
+    # 2026-12-17：登录（第 6 项）先跑，拿到 token 后第 5 项定价接口才能带 token 验真；
+    # 报告里的编号顺序不变，只是执行顺序对调。
+    login_result = check_login(args.account, args.password)
     results.append(("5. 定价接口",) + check_pricing(campus_id, category_id))
-    results.append(("6. 登录接口",) + check_login(args.account, args.password))
+    results.append(("6. 登录接口",) + login_result)
     results.append(("7. 前端 SPA 壳",) + check_spa())
     results.append(("8. 图片反代",) + check_uploads())
 

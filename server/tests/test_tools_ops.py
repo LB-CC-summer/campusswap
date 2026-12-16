@@ -200,6 +200,54 @@ def test_checkup_levels_are_distinct():
     assert len({checkup.PASS, checkup.WARN, checkup.FAIL}) == 3
 
 
+# 2026-12-17 线上实跑补的三条：巡检 5/8 项此前永远 WARN（假警示）
+#   - check_pricing 不带 token，登录了也拿不到定价建议；
+#   - check_uploads 读 p["images"]，但列表接口字段是 coverUrl。
+
+
+def test_check_pricing_sends_token_and_passes(monkeypatch):
+    seen = {}
+
+    def fake_fetch(path, token=None, raw=False):
+        seen["path"], seen["token"] = path, token
+        return 200, 3.0, {"code": 200, "data": {"suggested": None, "reason": "SAMPLE_TOO_SMALL"}}, "application/json"
+
+    monkeypatch.setattr(checkup, "fetch", fake_fetch)
+    monkeypatch.setattr(checkup, "CTX", {"token": "tok-123"})
+    level, detail, _ = checkup.check_pricing(1, 6)
+    assert level == checkup.PASS
+    assert seen["token"] == "tok-123"
+    assert "pricing-suggest" in seen["path"]
+
+
+def test_check_pricing_without_token_stays_warn(monkeypatch):
+    def fake_fetch(path, token=None, raw=False):
+        return 401, 2.0, {"code": 401}, "application/json"
+
+    monkeypatch.setattr(checkup, "fetch", fake_fetch)
+    monkeypatch.setattr(checkup, "CTX", {"token": None})
+    level, detail, _ = checkup.check_pricing(1, 6)
+    assert level == checkup.WARN
+
+
+def test_check_uploads_reads_cover_url_field(monkeypatch):
+    calls = []
+
+    def fake_fetch(path, token=None, raw=False):
+        calls.append(path)
+        if path.startswith("/api/products"):
+            return 200, 2.0, {"data": {"list": [
+                {"id": 1023, "coverUrl": "http://159.138.9.165/uploads/abc123.png"},
+            ]}}, "application/json"
+        return 200, 1.0, "", "image/png"
+
+    monkeypatch.setattr(checkup, "fetch", fake_fetch)
+    level, detail, _ = checkup.check_uploads()
+    assert level == checkup.PASS
+    assert "/uploads/abc123.png" in detail
+    assert "/uploads/abc123.png" in calls
+
+
 # ---------------------------------------------------------------- 汇总行解析
 # 门禁读不懂 pytest 的汇总行，就会把「红」当成「绿」放过去。
 
