@@ -9,11 +9,13 @@
 
 ## 一、未对上 / 待定口径
 
+> **PM 裁决（12/19 20:50，翁佳华）**：S-1 **收紧**（后端 `my_products` 默认只回 `draft / on_sale`，`status` 只收这两个）；S-2 **同口径收紧**（`list_favorites` 只返回 `on_sale / reserved`，对齐集市 `LISTABLE`，DB `favorite` 行保留）；S-3 **不改**（既有行为，列已知边界；「界面里也不出现」限定为「我的发布」「我的收藏」两个列表及入口按钮）。口径原文、理由与分工见 `docs/beta/scope-decisions.md` 第五节。**前端不改**；截至 20:50，S-1 / S-2 的后端过滤与单测待赖声雄 PR 合入后生效，生效前本节 S-1 仍为线上现状。
+
 | 编号 | 级别 | 位置 | 要改成什么 | 怎么验收 |
 |---|---|---|---|---|
-| S-1 | P0 | 我的发布 · 列表状态 | 只返回并展示「在售」「草稿」；「已预订 / 已售出 / 已下架」不出现 | 账号下有 `reserved / sold / removed` 商品时，「我的发布」不显示它们也不出现对应状态文字；下架后的商品不再回到列表 |
-| S-2 | 待 PM 定 | 我的收藏 · 列表状态 | 收藏的商品变为已售出 / 已下架后，是过滤掉还是保留展示 | PM 定口径后按口径验收 |
-| S-3 | 待 PM 定 | 集市 / 详情页 · 既有状态展示 | 非 12/17–12/19 改动；确认 PM 的「界面里也不出现」是否含这两处 | PM 定口径后按口径验收 |
+| S-1 | P0 · 已定：收紧 | 我的发布 · 列表状态 | 只返回并展示「在售」「草稿」；「已预订 / 已售出 / 已下架」不出现（后端 `my_products` 默认过滤；`status` 只收 `draft` / `on_sale`，其余 400） | 账号下有 `reserved / sold / removed` 商品时，「我的发布」不显示它们也不出现对应状态文字；下架后的商品不再回到列表 |
+| S-2 | 已定：同口径收紧 | 我的收藏 · 列表状态 | 只返回 `on_sale` / `reserved`（对齐集市 `LISTABLE`）；收藏的商品变 `sold` / `removed` 后从列表过滤（`total` 同减），DB `favorite` 行保留不删 | 收藏 `sold` / `removed` 商品后 `GET /api/favorites` 不返回、`total` 减 1；`reserved` 保留；库中 `favorite` 行仍在 |
+| S-3 | 已定：不改（已知边界） | 集市 / 详情页 · 既有状态展示 | 不改既有行为：详情页展示真实 `status` 属《04》T06 要求；集市 2 条 `reserved` 为种子既有，冻结日后不动 | 集市 `total=21`、详情页状态标签与说明条不变 |
 
 ### S-1 「我的发布」会把「已预订 / 已售出 / 已下架」显示出来
 
@@ -82,3 +84,10 @@
 - 两个列表均为 `pageSize: 50` 写死、无翻页；超过 50 条看不到，不影响本次最小验收。
 - 非界面残留：未挂路由的 `web/src/views/Messages.vue:45` 仍有「咨询卖家」旧句，但 `/messages*` 已重定向回首页，不进页面；`web/README.md`、`tokens.css`、`router/index.ts` 旧注释里的 beta 阶段说法不是界面文案。
 - `ProductDetail.vue:52` 的 `reserved` 说明条仍写「有疑问可以先咨询卖家」，未限定站内渠道，按可接受处理，不列为问题。
+
+## 四、口径落地跟踪（12/19 20:50，翁佳华补）
+
+- **S-1 / S-2**：待赖声雄改 `server/modules/products/router.py` `my_products`（默认只回 `draft / on_sale`，`status` 只收这两个，其余 400 `INVALID_PARAM`）与 `server/modules/favorites/router.py` `list_favorites`（join 后过滤 `Product.status.in_(LISTABLE)`，`total` 按过滤后计，DB 行不删），补单测并提 PR；合入后由廖炳程拉 `develop` 重启后端（前端不用重建），按 `scope-decisions.md` §五 四条验收并在本文件回填结果。
+- **S-3**：不改；集市 `LISTABLE` 含 `reserved`、详情页显示真实 `status` 写入博客 / 讲稿「已知边界」。
+- **前端**：`MyPublish.vue` / `MyFavorites.vue` 不改；口径已同步廖颖欣，其代码无需变更。
+- **数字同步**：赖声雄补测后单测条数不再是 333（预计 +5~7 条），博客、讲稿、PPT 第 6/7 页、`docs/beta/unit-test.md` 与图 1（`test-01-pytest-333.*`）由翁佳华在 PR 合入后一并换新。
