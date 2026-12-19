@@ -229,7 +229,9 @@ CI 中「单元测试」排在起 MySQL 之前——**先证明逻辑对，再�
 
 ### 5.3 截图
 
-〔图 1 待补：`pytest -q` 全绿（`333 passed, 4 warnings in 3.70s`）的截图。仓库现有 `test-01-pytest-210.png` 为 PR #16 合入前的 210 条，需按 333 条重截后上传〕
+![单元测试全绿：本地 Windows 复跑 333 passed, 4 warnings in 7.33s（develop b57bb8d；同一套用例，CI Linux 上 3.70s）](../beta/img/test-01-pytest-333.png)
+
+图 1 为本地 Windows 实跑 `pytest -q` 的输出渲染图（非终端截屏），原始输出见 `docs/beta/img/test-01-pytest-333.log`。
 
 ![变异验证：把限频 >= 改成 > 后 12 条失败](../beta/img/test-02-mutation-12-failed.png)
 
