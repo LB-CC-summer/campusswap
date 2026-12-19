@@ -189,6 +189,31 @@ export function getProducts(query: ProductQuery): Promise<Paged<ProductListItem>
   )
 }
 
+/**
+ * 我的发布（W-1）：当前登录用户自己的商品（含草稿、在售），按更新时间倒序。
+ * 后端入口 `GET /api/products/mine`（PR #21，777555a）；未登录 401。
+ */
+export function getMyProducts(
+  query: { page?: number; pageSize?: number; status?: string } = {},
+): Promise<Paged<ProductListItem>> {
+  if (USE_MOCK) {
+    if (!getToken()) return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '未登录'))
+    const rows = mockProducts.filter((p) => p.isOwner)
+    const page = query.page ?? 1
+    const pageSize = query.pageSize ?? 20
+    const start = (page - 1) * pageSize
+    return delay({
+      items: rows.slice(start, start + pageSize).map(toListItem),
+      total: rows.length,
+      page,
+      pageSize,
+    })
+  }
+  return request<unknown>({ url: '/products/mine', method: 'GET', params: query }).then((raw) =>
+    toPaged<ProductListItem>(raw),
+  )
+}
+
 export function getProduct(id: number): Promise<ProductDetail> {
   if (USE_MOCK) {
     const found = mockProducts.find((p) => p.id === id)
@@ -208,16 +233,14 @@ export function getProduct(id: number): Promise<ProductDetail> {
 /* ------------------------------ 收藏 / 举报 ----------------------------- */
 
 /**
- * 收藏：路径与请求体本轮已对齐，收在这里，页面不直接拼 URL。
- *   POST   /favorites            body `{ productId }`
+ * 收藏：路径与请求体按契约，页面不直接拼 URL。
+ *   POST   /favorites              body `{ productId }`
  *   DELETE /favorites/{productId}
- *
- * 但后端 P0 没排期，**真实模式下先不发请求**——否则点一下就是 404，页面上看着像前端坏了。
- * Mock 下照常走内存集合，只是刷新页面回到初始值（没有持久化）。
- * 后端上线后把 FAVORITE_READY 改成 true 即可，函数签名与页面都不用动。
+ *   GET    /favorites              当前用户的收藏列表（商品卡字段）
+ * 后端 PR #21（777555a）已合入，FAVORITE_READY 打开；Mock 用内存集合，刷新回到初始值。
  */
-const FAVORITE_READY = false
-/** 页面用它决定是「真的收藏」还是「提示暂未开放」 */
+const FAVORITE_READY = true
+/** 页面用它决定收藏入口是否可用（后端已上线，恒为 true） */
 export const favoriteReady = USE_MOCK || FAVORITE_READY
 
 const mockFavoriteIds = new Set<number>(
@@ -229,7 +252,6 @@ export function addFavorite(productId: number): Promise<void> {
     mockFavoriteIds.add(productId)
     return delay(undefined, 260)
   }
-  if (!FAVORITE_READY) return Promise.reject(new Error('收藏功能暂未开放'))
   return request<void>({ url: '/favorites', method: 'POST', data: { productId } })
 }
 
@@ -238,8 +260,31 @@ export function removeFavorite(productId: number): Promise<void> {
     mockFavoriteIds.delete(productId)
     return delay(undefined, 260)
   }
-  if (!FAVORITE_READY) return Promise.reject(new Error('收藏功能暂未开放'))
   return request<void>({ url: `/favorites/${productId}`, method: 'DELETE' })
+}
+
+/**
+ * 我的收藏（W-2）：当前用户的收藏列表，字段同集市商品卡；未登录 401。
+ */
+export function getFavorites(
+  query: { page?: number; pageSize?: number } = {},
+): Promise<Paged<ProductListItem>> {
+  if (USE_MOCK) {
+    if (!getToken()) return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '未登录'))
+    const rows = mockProducts.filter((p) => mockFavoriteIds.has(p.id))
+    const page = query.page ?? 1
+    const pageSize = query.pageSize ?? 20
+    const start = (page - 1) * pageSize
+    return delay({
+      items: rows.slice(start, start + pageSize).map(toListItem),
+      total: rows.length,
+      page,
+      pageSize,
+    })
+  }
+  return request<unknown>({ url: '/favorites', method: 'GET', params: query }).then((raw) =>
+    toPaged<ProductListItem>(raw),
+  )
 }
 
 /**
@@ -264,7 +309,7 @@ export function createReport(payload: ReportPayload): Promise<void> {
       return Promise.reject(new ApiError(ApiCode.UNPROCESSABLE, '选择「其他」时请补充说明'))
     return delay(undefined, 420)
   }
-  if (!REPORT_READY) return Promise.reject(new Error('举报功能暂未开放'))
+  if (!REPORT_READY) return Promise.reject(new Error('举报入口当前不可用'))
   return request<void>({ url: '/reports', method: 'POST', data: payload })
 }
 

@@ -59,13 +59,27 @@ const routes: RouteRecordRaw[] = [
       },
       {
         /*
-         * 「我的」本期只有一个用处：让演示时能退出登录换账号。
+         * 「我的」页：账号信息 + 我的发布 / 我的收藏 / 安全提示入口（12/19 补齐 W-1/W-2）。
          * 第四个 tab 入口 12/16 已加（W-4），见 DefaultLayout.vue。
          */
         path: 'me',
         name: 'me',
         component: () => import('@/views/Me.vue'),
         meta: { title: '我的', requiresAuth: true, stage: 'p0' },
+      },
+      {
+        // W-1 我的发布：只列当前登录用户自己的商品（含草稿、在售）
+        path: 'me/publish',
+        name: 'my-publish',
+        component: () => import('@/views/MyPublish.vue'),
+        meta: { title: '我的发布', requiresAuth: true, stage: 'p0' },
+      },
+      {
+        // W-2 我的收藏：当前登录用户的收藏列表
+        path: 'me/favorites',
+        name: 'my-favorites',
+        component: () => import('@/views/MyFavorites.vue'),
+        meta: { title: '我的收藏', requiresAuth: true, stage: 'p0' },
       },
       {
         // W-3：安全提示原来是 redirect 回首页（等于点进去没内容），改成静态说明页
@@ -108,9 +122,10 @@ router.beforeEach(async (to) => {
   const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
   document.title = pageTitle ? `${pageTitle} · 校易集` : '校易集 CampusSwap'
 
-  // 刷新页面后 store 是空的；需要登录的页面先尝试恢复会话，
-  // 否则带着有效 Cookie 刷新 /publish 会被误判成游客踢回登录页。
-  if (to.meta.requiresAuth) await user.restore()
+  // 刷新页面后 store 是空的；只要本地有令牌就尝试恢复会话，
+  // 否则带着有效令牌刷新详情页/集市会被当成游客（点收藏又被踢去登录），
+  // 需要登录的页面也会误判。无令牌时 restore 不发请求。
+  await user.restore()
 
   if (to.meta.requiresAuth && !user.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } }

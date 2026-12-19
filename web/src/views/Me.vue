@@ -7,12 +7,9 @@ import { useCampusStore } from '@/stores/campus'
 /**
  * 「我的」页
  * -----------------------------------------------------------------------------
- * W-4（12/16 范围裁决）：底部第四个 tab 加「我的」；原来那句「我的发布、我的收藏、
- * 交易记录与安全提示，将在 beta 阶段接入」整句删掉——beta 自己说「将在 beta 接入」，
- * 是页面对自己的一句欠条，不留。
- *
- * 当前页面是账号信息、安全提示入口（W-3）与退出登录；W-1（我的发布）/
- * W-2（我的收藏）按 scope-decisions 的排期再往这页加。
+ * 12/16 W-4：底部第四个 tab 加「我的」，删掉页面对自己许愿的旧文案。
+ * 12/19 W-1/W-2 补齐入口：我的发布、我的收藏、安全提示（W-3），外加退出登录。
+ * 未做的项（求购、设置、统计）按 scope-decisions 不出现在界面上。
  */
 const user = useUserStore()
 const campus = useCampusStore()
@@ -42,11 +39,21 @@ async function handleLogout() {
       <router-link v-if="!user.isLoggedIn" class="btn btn--primary btn--sm" :to="{ name: 'login' }">登录</router-link>
     </section>
 
-    <!-- W-3：安全提示静态页入口（原来 /safety 重定向回首页，点开没内容） -->
-    <router-link class="menu card" :to="{ name: 'safety' }">
-      <span>安全提示</span>
-      <span class="menu__chev">›</span>
-    </router-link>
+    <!-- W-1 / W-2 / W-3：列表与说明页入口 -->
+    <nav class="menus card">
+      <router-link class="menu" :to="{ name: 'my-publish' }">
+        <span>我的发布</span>
+        <span class="menu__chev">›</span>
+      </router-link>
+      <router-link class="menu" :to="{ name: 'my-favorites' }">
+        <span>我的收藏</span>
+        <span class="menu__chev">›</span>
+      </router-link>
+      <router-link class="menu" :to="{ name: 'safety' }">
+        <span>安全提示</span>
+        <span class="menu__chev">›</span>
+      </router-link>
+    </nav>
 
     <button v-if="user.isLoggedIn" class="btn btn--ghost btn--block logout" type="button" @click="handleLogout">
       退出登录
@@ -87,15 +94,24 @@ async function handleLogout() {
   margin-left: auto;
 }
 
+.menus {
+  margin-top: 16px;
+  padding: 0;
+  overflow: hidden;
+}
+
 .menu {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 16px;
   padding: 14px 16px;
   font-size: 14px;
   color: var(--color-text-1);
   text-decoration: none;
+}
+
+.menu + .menu {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .menu__chev {

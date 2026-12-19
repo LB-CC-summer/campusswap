@@ -6,7 +6,6 @@ import StateBlock from '@/components/StateBlock.vue'
 import {
   addFavorite,
   createReport,
-  favoriteReady,
   getProduct,
   removeFavorite,
   reportReady,
@@ -56,50 +55,6 @@ const STATUS_VIEW: Record<ProductStatus, { cls: string; tip: string }> = {
 }
 
 const statusView = computed(() => STATUS_VIEW[product.value?.status ?? 'on_sale'])
-
-/** 主按钮文案随状态变化：只有「在售」可点，其余状态一律置灰并说明原因 */
-const primaryAction = computed(() => {
-  const p = product.value
-  if (!p) return { text: '立即购买', disabled: true }
-  if (isOwner.value) {
-    return p.status === 'draft'
-      ? { text: '草稿未发布', disabled: true }
-      : { text: '这是我发布的商品', disabled: true }
-  }
-  switch (p.status) {
-    case 'on_sale':
-      return { text: '立即购买', disabled: false }
-    case 'reserved':
-      return { text: '已被他人预订', disabled: true }
-    case 'sold':
-      return { text: '已售出', disabled: true }
-    case 'removed':
-      return { text: '已下架', disabled: true }
-    default:
-      return { text: '暂不可交易', disabled: true }
-  }
-})
-
-/**
- * 「咨询卖家」的能力降级：后端用 canContact 一次性表达
- * 「非本人 + 商品未结束 + 未被拉黑 + 未被禁用」，前端不要自己拼条件。
- *
- * 但**游客**的 canContact 恒为 false（后端要登录才算得出），不能因此把按钮禁掉、
- * 还提示「对方暂不接收消息」——那是另一件事。游客点进去会提示登录。
- */
-const consultDisabled = computed(() => {
-  const p = product.value
-  if (!p) return true
-  if (p.status === 'sold' || p.status === 'removed') return true
-  return user.isLoggedIn && !p.canContact
-})
-const consultHint = computed(() => {
-  const p = product.value
-  if (!p || isOwner.value) return '' // 自己的商品不渲染咨询按钮，也就无需解释
-  if (p.status === 'sold' || p.status === 'removed') return '商品已结束，无法发起咨询'
-  if (user.isLoggedIn && !p.canContact) return '对方暂不接收消息'
-  return ''
-})
 
 const attrRows = computed(() => {
   const attrs = product.value?.attributes ?? {}
@@ -172,17 +127,11 @@ const favLoading = ref(false)
 /**
  * 乐观更新：先变色再发请求。
  * 收藏是高频轻操作，等 300ms 才变色会让人以为没点上；失败再回滚。
- *
- * 收藏不在 P0 清单里，后端也没实现：真实模式下直接提示「暂未开放」，
- * 不发请求——否则每次都弹一个 404，看着像功能坏了。
+ * 后端收藏三接口（PR #21，777555a）已上线；未登录先跳登录页并带 redirect。
  */
 async function toggleFavorite() {
   const p = product.value
   if (!p) return
-  if (!favoriteReady) {
-    ElMessage.info('收藏功能将在 beta 阶段开放')
-    return
-  }
   if (!user.isLoggedIn) return goLogin()
   if (favLoading.value) return
 
@@ -205,34 +154,7 @@ async function toggleFavorite() {
   }
 }
 
-/* ------------------------------- 咨询 ------------------------------- */
-
-/**
- * 站内聊天不在本期范围（路由里没有 Chat 页），所以这里不能真跳转——
- * 往一个不存在的路由 push 只会静默失败，用户点了没反应，比置灰还糟。
- * 与「立即购买」同一口径：按钮保留，点击说明何时开放。
- */
-function consult() {
-  if (!product.value) return
-  if (consultDisabled.value) {
-    ElMessage.warning(consultHint.value || '当前无法发起咨询')
-    return
-  }
-  if (!user.isLoggedIn) return goLogin()
-  ElMessage.info('站内聊天将在 beta 阶段开放')
-}
-
-/* ------------------------------- 立即购买 ----------------------------- */
-
-/**
- * 本期不做交易闭环（D-05）：按钮保留「立即购买」，点击只弹轻提示。
- * 不跳转、不打开下单流程、不置灰、不改文案——这是和 UI、PM 对齐过的口径。
- * 交易接口仍然保留在 api 层，等 beta 阶段接回来即可。
- */
-function buy() {
-  if (primaryAction.value.disabled) return
-  ElMessage.info('交易功能将在 beta 阶段开放')
-}
+/* ------------------------------- 对比 ------------------------------- */
 
 function toggleCompare() {
   if (!product.value) return
@@ -258,15 +180,12 @@ onBeforeUnmount(() => {
 })
 
 /**
- * 举报本期不做：真实模式下不开弹层、不发请求，只提示。
- * （弹层保留是因为 Mock 演示还要看五档原因与「其他」必填的交互；
- * 等按文档 03 统一路径与原因枚举后再打开 reportReady。）
+ * 举报本期不做：真实模式下入口不渲染（reportReady=false），不进页面也不发请求。
+ * （弹层保留是因为 Mock 演示还要看原因选择与「其他」必填的交互；
+ * 等按文档 03 统一路径与原因枚举后再打开 REPORT_READY。）
  */
 function openReport() {
-  if (!reportReady) {
-    ElMessage.info('举报功能将在 beta 阶段开放')
-    return
-  }
+  if (!reportReady) return
   if (!user.isLoggedIn) return goLogin()
   reportReason.value = ''
   reportDetail.value = ''
@@ -371,7 +290,7 @@ async function submitReport() {
             <span v-if="product.seller.verified" class="tag tag--sale">已认证</span>
           </p>
         </div>
-        <button v-if="!isOwner" class="seller__report" type="button" @click="openReport">举报</button>
+        <button v-if="!isOwner && reportReady" class="seller__report" type="button" @click="openReport">举报</button>
       </div>
 
       <dl class="attrs card">
@@ -398,10 +317,10 @@ async function submitReport() {
         <p>{{ product.description ?? '卖家没有填写介绍' }}</p>
       </section>
 
-      <!-- 隐私与安全提示：需求文档 7.9.5 要求常驻详情页 -->
+      <!-- 隐私与安全提示：需求文档 7.9.5 要求常驻详情页（12/17 文案口径） -->
       <aside class="safety">
-        <p class="safety__title">站内沟通，见物后再确认完成</p>
-        <p class="safety__desc">不公开手机号、微信号或精确地址。校区须一致；面交建议选校内公共区域。</p>
+        <p class="safety__title">当面验货，再付款</p>
+        <p class="safety__desc">不公开手机号、微信号或精确到门牌号的地址；面交选校内公共区域，跨校区建议邮寄。</p>
       </aside>
 
       <!-- 对比入口放在末尾，不占主操作区（对比页已下线，只保留轻入口） -->
@@ -409,38 +328,16 @@ async function submitReport() {
         {{ compare.has(product.id) ? '取消对比' : '加入对比' }}
       </button>
 
-      <p v-if="consultHint" class="hint">{{ consultHint }}</p>
-
-      <div class="bar">
-        <!-- 自己的商品不显示收藏：收藏自己发的东西没有意义 -->
+      <div v-if="!isOwner" class="bar">
         <button
-          v-if="!isOwner"
           class="bar__fav"
-          :class="{ 'is-on': product.isFavorited, 'is-off': !favoriteReady }"
+          :class="{ 'is-on': product.isFavorited }"
           type="button"
           :disabled="favLoading"
-          :title="favoriteReady ? '' : '收藏功能暂未开放'"
           @click="toggleFavorite"
         >
           <span class="bar__fav-icon">{{ product.isFavorited ? '★' : '☆' }}</span>
           {{ product.isFavorited ? '已收藏' : '收藏' }}
-        </button>
-        <button
-          v-if="!isOwner"
-          class="btn btn--ghost bar__consult"
-          type="button"
-          :disabled="consultDisabled"
-          @click="consult"
-        >
-          咨询卖家
-        </button>
-        <button
-          class="btn btn--primary bar__primary"
-          type="button"
-          :disabled="primaryAction.disabled"
-          @click="buy"
-        >
-          {{ primaryAction.text }}
         </button>
       </div>
 
@@ -768,41 +665,33 @@ async function submitReport() {
 
 .bar__fav {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
-  flex: none;
-  padding: 0 var(--space-6);
-  border: 0;
-  background: none;
-  color: var(--color-text-3);
-  font-size: var(--font-size-2xs);
+  justify-content: center;
+  gap: var(--space-6);
+  flex: 1;
+  height: 40px;
+  padding: 0 var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-2);
+  font-size: var(--font-size-base);
   cursor: pointer;
 }
 
 .bar__fav.is-on {
   color: var(--color-warning-fg);
+  border-color: var(--color-warning-fg);
 }
 
-/* 后端未实现时不装成可点：图标压暗，点了只提示 */
-.bar__fav.is-off {
-  opacity: 0.45;
+.bar__fav:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .bar__fav-icon {
   font-size: var(--font-size-xl);
   line-height: 1;
-}
-
-.bar__consult {
-  flex: none;
-  padding: 0 var(--space-14);
-  height: 38px;
-}
-
-.bar__primary {
-  flex: 1;
-  height: 38px;
 }
 
 /* ---------- 举报弹层 ---------- */

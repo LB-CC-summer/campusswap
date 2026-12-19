@@ -23,7 +23,8 @@ const activeTab = computed(() => {
   const n = String(route.name ?? '')
   if (n === 'agent') return 'agent'
   if (n === 'publish') return 'publish'
-  if (n === 'me') return 'me'
+  // 我的发布 / 我的收藏 / 安全提示都从「我的」进入，底部仍高亮「我的」
+  if (n === 'me' || n === 'my-publish' || n === 'my-favorites' || n === 'safety') return 'me'
   return 'market'
 })
 
