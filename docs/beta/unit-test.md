@@ -15,7 +15,7 @@ python -m venv .venv
 CI 已接入（`.github/workflows/ci.yml` 的「单元测试」一步），推 develop 自动跑，
 排在起 MySQL 之前——**先证明逻辑对，再证明装配对**。
 
-实测（12/15 PR #16 合入后，CI 于 `c411afc`）：**271 条用例、13 个文件，4.55 秒跑完**。
+实测（CI `1c2076a`，2026-12-19）：**303 条用例、13 个文件，2.78 秒跑完**。12/15 PR #16 合入时为 271 条 / 4.55 秒，其后 PR #22 合入运维脚本用例 25 条。
 合入前 develop 为 210 条 / 12 个文件（柯燕纯本机 7.67 秒）。不需要 MySQL，不需要模型 Key，
 换任何一台装了 Python 的机器都能复现。
 
@@ -35,8 +35,9 @@ CI 已接入（`.github/workflows/ci.yml` 的「单元测试」一步），推 d
 | `test_error_registry.py` | `ERROR_REGISTRY`、429/403 外壳 | 错误的业务码没登记（落成 500）、429 没带 `Retry-After` |
 | `test_ratelimit.py` | 滑动窗口、计数键、429 依赖 | 窗口不滑动、跨键串额度、`Remaining` 变负、同名不同额度 |
 | `test_agent_copy.py` | 文案入参、`prefill.condition`、模板降级、模型输出校验 | 表单已选成色被 `prefill` 覆盖、原文成色回填非法档位、模型编造成色或履约、禁售与联系方式未拦、模型不可用时不降级 |
+| `test_tools_ops.py` | 运维脚本（条数门禁、巡检、压测参数） | 门禁算错条数、巡检假 PASS、脚本参数越界 |
 
-合计 **271 条**（PR #16 合入后新增 `test_agent_copy.py` 61 条，25 个函数参数化展开），
+合计 **303 条**（其中 `test_agent_copy.py` 61 条、PR #22 的运维脚本 25 条；`test_agent_copy.py` 含 25 个函数参数化展开），
 全部不依赖数据库、不连网络、不调真实模型（`test_ratelimit` 用假时钟与假请求，文案部分用 monkeypatch 替掉模型调用）。
 
 ## 三、用例不是凑数的：一次变异验证
@@ -73,7 +74,7 @@ FAILED tests/test_agent_filter.py::test_base_where_keeps_on_sale_even_when_other
 
 | 图 | 文件 | 内容 |
 | --- | --- | --- |
-| 图 1 | `docs/beta/img/test-01-pytest-210.png` | 全绿：`210 passed, 1 warning in 7.67s`（12/15，柯燕纯本机；PR #16 合入前，合入后为 271 条） |
+| 图 1 | `docs/beta/img/test-01-pytest-210.png` | 全绿：`210 passed, 1 warning in 7.67s`（12/15，柯燕纯本机；PR #16 合入前；当前主干为 303 条，截图待重截） |
 | 图 2 | `docs/beta/img/test-02-mutation-12-failed.png` | 变异：`12 failed, 198 passed in 3.89s` |
 | 图 3 | `docs/beta/img/test-03-ratelimit-429.png` | 限频连发 62 次：60×200，第 61、62 次 429 |
 
