@@ -627,6 +627,29 @@ def update_product(
         db.commit()
         return ok(_detail_payload(db, product, current_user), msg="已保存")
 
+    if target_status == "removed":
+        # 卖家下架：《07》P3，只允许 on_sale → removed（终态，不可逆）。
+        # draft / reserved / sold / removed 一律拒绝——reserved 须先取消交易，
+        # 否则会出现「商品已下架、交易仍 confirmed」的悬空态（《01》3.7 联动规则）。
+        # 与上架分支同样用带前置状态的原子 UPDATE，并发下不会把已被锁定的商品下架。
+        if product.status != "on_sale":
+            raise BizError(409, "只有在售商品可以下架", "INVALID_STATE")
+        result = db.execute(
+            update(Product)
+            .where(
+                Product.id == product.id,
+                Product.seller_id == current_user.id,
+                Product.status == "on_sale",
+            )
+            .values(status="removed")
+        )
+        if result.rowcount == 0:
+            db.rollback()
+            raise BizError(409, "商品状态已变化，请刷新后重试", "INVALID_STATE")
+        db.commit()
+        db.refresh(product)
+        return ok(_detail_payload(db, product, current_user), msg="已下架")
+
     if product.status != "draft":
         raise BizError(409, "只有草稿可以上架", "INVALID_STATE")
 
