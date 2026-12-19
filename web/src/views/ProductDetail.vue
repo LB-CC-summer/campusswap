@@ -14,7 +14,8 @@ import { ApiError } from '@/api/request'
 import { useCompareStore } from '@/stores/compare'
 import { useUserStore } from '@/stores/user'
 import { productStatusText } from '@/utils/status'
-import { attributeLabel, reportReasonText } from '@/types/api'
+import { attributeLabel, attributeValue } from '@/utils/attributes'
+import { reportReasonText } from '@/types/api'
 import type { ProductDetail, ProductStatus, ReportReason } from '@/types/api'
 
 const route = useRoute()
@@ -59,10 +60,10 @@ const statusView = computed(() => STATUS_VIEW[product.value?.status ?? 'on_sale'
 const attrRows = computed(() => {
   const attrs = product.value?.attributes ?? {}
   const filled = Object.entries(attrs).map(([k, v]) => ({
-    // 属性键在库里是英文（condition），直接当标签会露出 condition；
-    // 存量数据里还有中文键「成色」，映射表把两种写法都收成同一个中文标签。
-    label: attributeLabel[k] ?? k,
-    value: String(v),
+    // 键名是后端自由定义的英文标识，必须走映射表，否则详情页会显示 "edition"、"has_notes"；
+    // 布尔值也走 attributeValue（true → 有笔记 / 是），不要直接 String(v) 露出 "true"。
+    label: attributeLabel(k),
+    value: attributeValue(k, v),
     missing: false,
   }))
   const missing = (product.value?.missingFields ?? []).map((label) => ({

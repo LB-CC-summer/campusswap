@@ -4,6 +4,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import { getProduct } from '@/api'
 import { useCompareStore } from '@/stores/compare'
 import { productStatusText } from '@/utils/status'
+import { attributeLabel, attributeValue } from '@/utils/attributes'
 import type { ProductDetail } from '@/types/api'
 
 const compare = useCompareStore()
@@ -57,12 +58,14 @@ const rows = computed<Row[]>(() => {
 
   attrLabels.value.forEach((key) => {
     list.push({
-      label: key,
+      // 维度标签走映射表（edition → 版次、has_notes → 含笔记）；值走 attributeValue，
+      // 真值不再直出成 true。缺失（某商品没这个键）仍显示 —。
+      label: attributeLabel(key),
       cells: products.value.map((p) => {
         if (!(key in p.attributes)) return { text: '—', kind: 'na' as const }
         const v = p.attributes[key]
         if (v === null || v === '') return { text: '未填写', kind: 'missing' as const }
-        return { text: String(v), kind: 'value' as const }
+        return { text: attributeValue(key, v), kind: 'value' as const }
       }),
     })
   })
