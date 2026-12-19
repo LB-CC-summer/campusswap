@@ -10,7 +10,7 @@
 
 | # | 交付 | 判据 | 截止 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | `v0.4.0` 上线 | 主链路不断，定价/文案/成色三个新功能可演示 | 12/19 | ✅ 12/19 13:55 线上已投放（`1c2076a` → 前端重建 13:55:12、后端重启 13:55:20），`/health` 200、巡检 8/8、冒烟 10/10；`v0.4.0` tag/Release 待打 |
+| 1 | `v0.4.0` 上线 | 主链路不断，定价/文案/成色三个新功能可演示 | 12/19 | ✅ 12/19 13:55 线上已投放（`1c2076a` → 前端重建 13:55:12、后端重启 13:55:20），`/health` 200、巡检 8/8、冒烟 10/10；`v0.4.0` tag/Release 已于 14:43 打出（tag → `71dbb16`，Release 设为 Latest） |
 | 2 | 三条写路径压测 | 发布/上传/登录有实测数据，进 `docs/beta/perf.md` | **12/14** | ✅ 12/17 00:41 线上实跑（各 50 条 / 5 并发，全 200），已回填 `docs/beta/perf.md` 第六节；残留已清 |
 | 3 | CI 的 pytest 门禁 | ≥165 条全绿，条数不足要红 | 12/14 | ✅ 已接好 |
 | 4 | 巡检脚本 | 一条命令判断线上有没有坏 | 12/19 | ✅ 已完成 |
@@ -61,14 +61,14 @@
 **12/17 实跑补充待办**
 
 - [x] 把「卖家下架/`removed` 接口」缺口的 patch 提给赖声雄（`PATCH /api/products/{id}` 的 status 校验只认 `draft/on_sale`；有了它，压测脚本 `--cleanup` 才能恢复自动软删）——12/19 已提：分支 `fix/products-removed`（`e3199d5`，PR #26，CI 绿）待赖声雄评审合入
-- [ ] 12/19 冻结时补：`v0.4.0` tag + Release、证据表截图（`/health`、巡检 8/8、冒烟 10/10、CI 门禁）——✅ 截图已补（`docs/beta/img/ops-04..07-1219.png`，排版渲染图，原文在 `work/lbc-evidence`）；⏳ **tag + Release 仍待打**（定版提交后执行）
+- [x] 12/19 冻结时补：`v0.4.0` tag + Release、证据表截图（`/health`、巡检 8/8、冒烟 10/10、CI 门禁）——✅ 截图已补（`docs/beta/img/ops-04..07-1219.png`，排版渲染图，原文在 `work/lbc-evidence`）；✅ **tag + Release 已于 14:43 打出**（`v0.4.0` → `71dbb16`，Release 设为 Latest：https://github.com/LB-CC-summer/campusswap/releases/tag/v0.4.0）
 - [x] 12/19 前确认 alpha 遗留第 4 条那三个手工修复对应哪几个文件，做 `scp` 比对后再记「已归零」——12/19 已做：拉回 `/root/backup-hotfix-20261217/` 4 个文件逐行 diff，①②仓库已覆盖、③属性映射仓库弱于服务器已补回（PR #27 `ed247e5`），记「已归零」
 
 ### 12/19 冻结
 
-- [ ] 打 `v0.4.0` tag + GitHub Release（定版提交落地后执行；线上已投放 `1c2076a`，tag 本身未打）
+- [x] 打 `v0.4.0` tag + GitHub Release（12/19 14:43 已打：标注 tag 指向 `71dbb16`，Release `v0.4.0 — beta 定版` 设为 Latest，https://github.com/LB-CC-summer/campusswap/releases/tag/v0.4.0；线上已投放的 `1c2076a` 与本 tag 代码零差异，仅文档/PPT 不同）
 - [x] 按 `docs/beta/deploy.md` 逐条走，不跳步（12/19 13:55 部署、自检、证据回填完成，见 `deploy.md` §九）
-- [ ] 部署后证据六项（deploy.md 第四节）截齐——12/19：① tag/Release 待打；②～⑤ 四张图已落（`ops-04..07-1219.png`）；⑥ 压测数据 12/17 已回填
+- [x] 部署后证据六项（deploy.md 第四节）截齐——12/19：① ✅ tag/Release 已打（`v0.4.0` → `71dbb16`）；②～⑤ 四张图已落（`ops-04..07-1219.png`）；⑥ 压测数据 12/17 已回填
 - [x] alpha 遗留第 4 条：开机 `scp` 拉回三个修复，与仓库比对后**归零**——12/19 已做，见 `deploy.md` §二 对账记录（发现属性映射仓库弱于服务器，补回 PR #27 `ed247e5`；nginx 的 `/health` 与 `Publish.vue` 成色仓库均已覆盖）
 
 ### 12/20 现场

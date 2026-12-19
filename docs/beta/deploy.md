@@ -6,7 +6,7 @@
 > **2026-12-17 更新**：服务器已开机并完成一次 develop 部署 + 自检，实测记录见文末 §八。
 > 证据表（§四）第 6 项已由实跑填入；其余截图类证据与 `v0.4.0` tag 仍待 12/19 冻结时补。
 >
-> **2026-12-19 更新（冻结日）**：服务器同步 `origin/main`（`1c2076a`）→ 前端重新构建投放（13:55:12）→ 后端重启（13:55:20）；`/health` 200、巡检 8/8、冒烟 10/10。证据表六项已补（截图见 §四，另附 11 张前端走查图）。**`v0.4.0` tag 与 Release 待挂到定版提交（见 §四 #1）**。alpha 遗留第 4 条对账结果见 §二。
+> **2026-12-19 更新（冻结日）**：服务器同步 `origin/main`（`1c2076a`）→ 前端重新构建投放（13:55:12）→ 后端重启（13:55:20）；`/health` 200、巡检 8/8、冒烟 10/10。证据表六项已补（截图见 §四，另附 11 张前端走查图）。**`v0.4.0` tag 与 GitHub Release 已于 14:43 打出**：标注 tag 指向 `71dbb16`，Release 设为 Latest（见 §四 #1、§九 待办）。alpha 遗留第 4 条对账结果见 §二。
 
 ---
 
@@ -100,7 +100,7 @@ python3 tools/smoke_test.py --base http://127.0.0.1 --md  # 主链路 10 条（�
 
 | # | 证据 | 怎么取 | 状态 |
 | --- | --- | --- | --- |
-| 1 | `v0.4.0` tag 与 Release 页 | `git tag -a v0.4.0 -m "..."` → push → GitHub Release | ⏳ 待打（定版提交后补，见 §九 待办） |
+| 1 | `v0.4.0` tag 与 Release 页 | `git tag -a v0.4.0 -m "..."` → push → GitHub Release | ✅ 2026-12-19 14:43 已打：标注 tag `v0.4.0` 指向 `71dbb16`（`develop` 顶端，含 `origin/main` `4960885`；代码与线上 `1c2076a` 零差异）；Release `v0.4.0 — beta 定版` 设为 Latest：<https://github.com/LB-CC-summer/campusswap/releases/tag/v0.4.0> |
 | 2 | `/health` 返回 JSON 的截图 | `curl -s http://159.138.9.165/health` | ✅ 2026-12-19 13:59 落图：`img/ops-04-health-1219.png` |
 | 3 | 巡检 8 项全 PASS 的截图 | `tools/checkup.py --md` | ✅ 2026-12-19 13:59 落图：`img/ops-05-checkup-1219.png`（8/8，总耗时 334ms） |
 | 4 | 冒烟 10/10 的截图 | `tools/smoke_test.py --md` | ✅ 2026-12-19 13:59 落图：`img/ops-06-smoke-1219.png`（10/10 全绿） |
@@ -195,7 +195,7 @@ systemctl reload nginx
 **遗留待办（记给商品域归属人）**
 
 - `PATCH /api/products/{id}` 只实现「草稿→上架」，无卖家下架/删商品接口；`removed` 状态只存在于枚举和「我的发布」查询白名单。压测脚本的 `--cleanup` 要恢复自动清理，需商品域补一个 `on_sale → removed` 的接口（走 patch 提给赖声雄）。
-- `v0.4.0` tag 与 GitHub Release 属 12/19 冻结动作，今天未打。
+- ~~`v0.4.0` tag 与 GitHub Release 属 12/19 冻结动作，今天未打。~~ → 12/19 14:43 已打（标注 tag `v0.4.0` → `71dbb16`，Release 已发布并设为 Latest），见 §四 #1。
 - 证据表 2/3/4 的截图需手工补；文本结果已在本节。
 - alpha 遗留第 4 条（开机拉回三个手工修复并比对归零）本轮未做——需先确认那三个修复对应哪几个文件，再做 `scp` 比对，不凭记忆宣称已归零。
 
@@ -242,6 +242,6 @@ systemctl reload nginx
 **遗留待办的 12/19 更新**
 
 - ✅ ~~无卖家下架/删商品接口~~ → 已由 `fix/products-removed` 分支补：`PATCH /api/products/{id}` 接受 `on_sale → removed`（仅卖家本人、带并发保护），并加测试；PR #26（`e3199d5`，CI 绿）待商品域归属人评审。压测脚本 `--cleanup` 的自动软删即可恢复。
-- ⏳ `v0.4.0` tag 与 GitHub Release 仍待打（冻结日动作，定版提交后执行）。
+- ✅ `v0.4.0` tag 与 GitHub Release 已打（12/19 14:43 CST，BaiTi）：标注 tag 指向定版提交 `71dbb16`（`develop` 顶端）并 push；GitHub Release `v0.4.0 — beta 定版` 正文六节（版本定位 / 与 v0.3.0 的差别 / 本版包含 / 验证记录 / 已知边界 / 未含版本），设为 Latest。链接：<https://github.com/LB-CC-summer/campusswap/releases/tag/v0.4.0>。边界：PR #26（`e3199d5`）、PR #27（`ed247e5`）仍在评审，未含在本 tag。
 - ✅ ~~证据表 2/3/4 的截图需手工补~~ → 12/19 已落图（§四，排版渲染图 4 张，原文见 `work/lbc-evidence`）。
 - ✅ ~~alpha 遗留第 4 条未做~~ → 12/19 已对账归零，并发现/补回属性映射缺口（§二，PR #27）。
