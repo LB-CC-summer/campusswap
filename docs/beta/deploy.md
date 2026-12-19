@@ -5,6 +5,8 @@
 
 > **2026-12-17 更新**：服务器已开机并完成一次 develop 部署 + 自检，实测记录见文末 §八。
 > 证据表（§四）第 6 项已由实跑填入；其余截图类证据与 `v0.4.0` tag 仍待 12/19 冻结时补。
+>
+> **2026-12-19 更新（冻结日）**：服务器同步 `origin/main`（`1c2076a`）→ 前端重新构建投放（13:55:12）→ 后端重启（13:55:20）；`/health` 200、巡检 8/8、冒烟 10/10。证据表六项已补（截图见 §四，另附 11 张前端走查图）。**`v0.4.0` tag 与 Release 待挂到定版提交（见 §四 #1）**。alpha 遗留第 4 条对账结果见 §二。
 
 ---
 
@@ -31,14 +33,22 @@ alpha 结束时有三处修复**只在服务器上做过、没进仓库**（见 
 
 | # | 遗留项 | 仓库现状 | 处置 |
 | --- | --- | --- | --- |
-| 1 | `deploy/nginx.conf` 缺 `location = /health` | ✅ 已补（本次提交） | 部署即生效，巡检第 1 项验证 |
-| 2 | 详情页英文键名（`attributes.ts` 映射表） | ✅ 已在 `web/src/types/api.ts` 的 `attributeLabel` 里落地 | 随前端构建生效 |
-| 3 | 发布页缺成色字段 | ✅ 已随成色纳入本期补齐（`Publish.vue` 六档下拉） | 随前端构建生效 |
-| 4 | 服务器上那三个修复的**原始副本** | ⚠️ 仍只在关机机器的系统盘上 | 见下 |
+| 1 | `deploy/nginx.conf` 缺 `location = /health` | ✅ 已补（`927a99b`，仓库 `deploy/nginx.conf` 含精确匹配反代） | 部署即生效，巡检第 1 项验证 |
+| 2 | 详情页英文键名（`attributes.ts` 映射表） | ⚠️→✅ **12/19 对账发现仓库版弱于服务器，已补回**：服务器原件有 `utils/attributes.ts`（30+ 键 + `attributeValue` 布尔/数组/空值处理）；仓库此前只在 `types/api.ts` 放了两键 `attributeLabel` 且值走 `String(v)`。已按原件恢复，见 PR #27（`fix/web-attributes-restore`） | 以服务器原件为准补进仓库；PR 待评审合入后随前端投放 |
+| 3 | 发布页缺成色字段 | ✅ 已随成色纳入本期补齐（`Publish.vue` 六档下拉，118 行处 `CONDITION_LEVELS` 六档） | 随前端构建生效 |
+| 4 | 服务器上那三个修复的**原始副本** | ✅ **已归零**（2026-12-19 冻结日对账） | 见下 |
 
 **第 4 条的处置**：开机后 `scp` 拉回、与仓库版本逐行比对，
 确认仓库版本不弱于服务器版本后，**服务器上的手工改动就可以废止**——
 从此唯一副本在 GitHub，不再有「只在机器上」的修复。这一步做完要在本文记一行「已归零」。
+
+> **2026-12-19 对账记录（已归零）**：从服务器 `/root/backup-hotfix-20261217/` 用 `scp` 拉回三份原件到本地 `work/lbc-work/alpha-hotfix-pull/`（`attributes.ts` 2500B / `index.ts` 19960B / `ProductDetail.vue` 25477B / `Publish.vue` 15582B，共 4 个文件、对应表里的 3 处修复），统一换行后与 `origin/develop`（`4960885`）逐文件 diff：
+> - ① `/health` 反代：**该修复在 nginx 配置里，不在这三份前端原件里**；仓库 `deploy/nginx.conf` 已有 `location = /health`（精确匹配反代 `127.0.0.1:8080`），线上 `/etc/nginx/conf.d/campusswap.conf` 第 85-90 行也有（`access_log off` 在 90 行），`curl /health` 返回 200 JSON，**仓库 ≥ 服务器**；
+> - ③ `Publish.vue` 成色六档：仓库已重写为 `CONDITION_LEVELS` 六档，**仓库 ≥ 服务器**（仓库 927 行 vs 原件 498 行，整页重写过）；
+> - ② `attributes.ts` 属性映射：**仓库弱于服务器，未归零**——仓库把映射缩成 `types/api.ts` 里两键 `attributeLabel`（`condition` / `condition_description`），`ProductDetail.vue` 里值是 `String(v)`：`edition`、`book_name`、`has_notes` 等键仍露英文，`true`/`false` 直出成字符串。已按服务器原件恢复并扩到对比页，见 PR #27（`fix/web-attributes-restore`，`ed247e5`，4 files +90/−17）；`vue-tsc --noEmit` 通过、`npm run build` 成功、11 条属性断言全过。
+> - 另 `api/index.ts`：仓库 542 行 vs 原件 488 行，原件独有的 7 行是「成色纳入前」的旧写法（`attributes: Record<string, unknown>`），仓库为其超集（多出定价建议、`AttributeValue` 类型等 61 行），**仓库 ≥ 服务器**。
+>
+> 结论：三处修复里两处仓库已覆盖，一处（属性映射）已补回仓库；服务器 `/root/backup-hotfix-20261217/` 里的手工改动**自此可废止**，唯一副本在 GitHub。
 
 > 为什么这条重要：alpha 的教训是「备份早于修复，所以备份里也没有」。
 > beta 不能再出现「改在机器上、忘了提交」。
@@ -90,14 +100,24 @@ python3 tools/smoke_test.py --base http://127.0.0.1 --md  # 主链路 10 条（�
 
 | # | 证据 | 怎么取 | 状态 |
 | --- | --- | --- | --- |
-| 1 | `v0.4.0` tag 与 Release 页 | `git tag -a v0.4.0 -m "..."` → push → GitHub Release | 待做 |
-| 2 | `/health` 返回 JSON 的截图 | `curl -s http://159.138.9.165/health` | 待做 |
-| 3 | 巡检 8 项全 PASS 的截图 | `tools/checkup.py --md` | 待做 |
-| 4 | 冒烟 10/10 的截图 | `tools/smoke_test.py --md` | 待做 |
-| 5 | CI 里「单元测试条数门禁」变绿的截图 | GitHub Actions 页面 | 待做 |
+| 1 | `v0.4.0` tag 与 Release 页 | `git tag -a v0.4.0 -m "..."` → push → GitHub Release | ⏳ 待打（定版提交后补，见 §九 待办） |
+| 2 | `/health` 返回 JSON 的截图 | `curl -s http://159.138.9.165/health` | ✅ 2026-12-19 13:59 落图：`img/ops-04-health-1219.png` |
+| 3 | 巡检 8 项全 PASS 的截图 | `tools/checkup.py --md` | ✅ 2026-12-19 13:59 落图：`img/ops-05-checkup-1219.png`（8/8，总耗时 334ms） |
+| 4 | 冒烟 10/10 的截图 | `tools/smoke_test.py --md` | ✅ 2026-12-19 13:59 落图：`img/ops-06-smoke-1219.png`（10/10 全绿） |
+| 5 | CI 里「单元测试条数门禁」变绿的截图 | GitHub Actions 页面 | ✅ 2026-12-19 13:59 落图：`img/ops-07-ci-gate-1219.png`（run `50450163255`，`develop @ 1c2076a`，303 passed / 门禁 ≥165 OK / 冒烟 10/10 / vue-tsc 与构建 success） |
 | 6 | 三条写路径压测数据 | 见 `docs/beta/perf.md` | ✅ 2026-12-17 00:41 线上实跑，三路径各 50 条 / 5 并发全 200，已回填 |
 
-> 2~4 的「文本结果」已在 §八 记下并复核（`/health` JSON、巡检 8/8、冒烟 10/10），只差截图这一道手工动作；留待 12/19 冻结时连同 tag 一起截。
+> **图示说明**：上表 2~5 的图是把当天真实命令输出 / Actions 日志按终端排版渲染成的图片（图内底部均有「本图为实际命令输出/日志的排版渲染图」标注），不是终端原始截屏；原始文本存于 `work/lbc-evidence/*-1219.txt`。当天实跑时间 13:56:57（巡检）、13:57:01（冒烟）、13:57（`/health` 本机复测）；CI 那轮为 12/19 05:41:07Z 的 `develop @ 1c2076a`。
+>
+> ![health 200](img/ops-04-health-1219.png)
+>
+> ![巡检 8/8](img/ops-05-checkup-1219.png)
+>
+> ![冒烟 10/10](img/ops-06-smoke-1219.png)
+>
+> ![CI 门禁](img/ops-07-ci-gate-1219.png)
+>
+> 另附 11 张 12/19 前端走查实拍图（真实浏览器 1440×900 截图），见 §九。
 
 ---
 
@@ -180,3 +200,48 @@ systemctl reload nginx
 - alpha 遗留第 4 条（开机拉回三个手工修复并比对归零）本轮未做——需先确认那三个修复对应哪几个文件，再做 `scp` 比对，不凭记忆宣称已归零。
 
 **备注（防止误读）**：上表时间取自服务器文件 mtime、`systemctl show -p ActiveEnterTimestamp` 和脚本输出；巡检脚本在没有账号时第 5/6/8 项为 WARN 属正常（需要 `--account` 才能验登录态接口），带账号并修好脚本后 8/8 全 PASS。`/health` 最终复核（00:44:20 左右）返回 `200 {"code":200,"msg":"success","data":{"status":"ok","db":"ok"}}`；首页 `/api/products` total=21，前 5 条为 1023 软件工程二手课本、1021 台灯替换灯泡套装、1004 宿舍台灯（可调光）、1015 桌面小风扇、1019 简易鞋架，均 on_sale。
+
+---
+
+## 九、2026-12-19 冻结日线上记录（实测，CST）
+
+> 主机 `159.138.9.165`，目录 `/opt/campusswap`。以下时间取自 `systemctl show -p ActiveEnterTimestamp`、服务器文件 mtime 与脚本输出。
+>
+> **14:34 复核**：`curl http://159.138.9.165/health` → 200 JSON（同上）；`GET /api/products` total=21；`systemctl is-active campusswap nginx` 均为 active；服务器仍为 `1c2076a`、工作区干净。
+
+| 时间 | 事项 | 结果 |
+| --- | --- | --- |
+| 13:54:21 | 备份旧前端 `dist` → `/root/backup-dist-20261219-135421.tgz` | 成功（下线前快照） |
+| 13:55:12 | 前端重新构建并投放 `/var/www/campusswap`（`rsync dist/`） | `index.html` 574B、mtime 13:55:12；assets 全部同分钟（`index-*.js` 190639B 等） |
+| 13:55:20 | `systemctl restart campusswap`（代码已同步至 `1c2076a`，即 `origin/main` 当时最新） | `ActiveEnterTimestamp` = 13:55:20；nginx 未 reload（上次仍是 12-17 00:22:07，配置无变更） |
+| 13:56:57 | `python3 tools/checkup.py --base http://127.0.0.1 --md`（只读 8 项，带临时校验账号） | **8/8 PASS，0 WARN，0 FAIL，结论「可演示」，总耗时 334ms**；`/health` db=ok 2ms；定价 `suggested=null`（`SAMPLE_TOO_SMALL`，属正常）；登录 275ms；图片反代可取得 `image/png` |
+| 13:57:01 | `python3 tools/smoke_test.py --base http://127.0.0.1 --md` | **10/10 通过，全绿**（本次注册 userId=46、发布商品 id=1108；全部 200，无 token 的 `/api/users/me` 返回 401 `UNAUTHORIZED`） |
+| 13:57 | 本机 `curl -s http://159.138.9.165/health` | `200 {"code":200,"msg":"success","data":{"status":"ok","db":"ok"},"bizCode":null,"traceId":null}` |
+| 13:59 | 四张运维证据图落盘到 `docs/beta/img/`（`ops-04..07-1219.png`） | 见 §四 |
+| 14:00–14:03 | 真实浏览器走查线上前端（1440×900，11 张截图） | 首页（未登录）/ 详情（未登录可看）/ 登录成功 / 发布表单 / 发布成功详情页 / 找物 / 智能 agent 回复 / 我的 等，见下 |
+| 14:02 | 清理走查产生的测试商品 1109、临时账号 45 与其上传图（备份 `/root/backup-20261219-uitest/tables.sql`） | 清理后 `products_total=22`、`users_total=14`，上传目录只剩 2 张 12/04–12/05 历史文件；今日冒烟账号 46/47 与商品 1108/1109 复查均已不在库中 |
+| 14:31–14:33 | alpha 遗留第 4 条对账 + 属性映射补回（PR #27 `ed247e5`） | 见 §二 对账记录；本地 `vue-tsc --noEmit` 通过、`npm run build` 成功 |
+
+**前端走查截图（真实页面）**：
+
+| 图 | 拍的是什么 |
+| --- | --- |
+| `ui-home-1219.png` | 首页未登录：集市 + 顶部 hero + 底部 Tab |
+| `ui-home-loggedin-1219.png` | 登录后首页（右上角显示「巡检临时」） |
+| `ui-detail-1219.png` | 商品详情页（未登录可看，含价格、状态、卖家、属性） |
+| `ui-login-1219.png` | 登录页表单 |
+| `ui-publish-1219.png` / `ui-publish-form-1219.png` | 发布页入口 / 点「直接填写」后的表单 |
+| `ui-publish-filled-1219.png` | 发布表单已填：标题「演示商品-1219流程验证」、价格 12.5、分类/校区/交易方式/成色已选 |
+| `ui-publish-done-1219.png` | 发布成功后的详情页：¥12.50 在售、灯具 · 大学城校区 · 仅面交 · 八成新 |
+| `ui-finder-1219.png` | 找物页 |
+| `ui-agent-reply-1219.png` | 智能 agent 对「200 以内的台灯」的回复 |
+| `ui-me-1219.png` | 我的页（已登录） |
+
+> 注意：走查中发布的那条商品（id=1109）与临时账号（id=45）当天已清理，**线上不保留演示数据**；`ui-publish-done-1219.png` 是清理前拍的。
+
+**遗留待办的 12/19 更新**
+
+- ✅ ~~无卖家下架/删商品接口~~ → 已由 `fix/products-removed` 分支补：`PATCH /api/products/{id}` 接受 `on_sale → removed`（仅卖家本人、带并发保护），并加测试；PR #26（`e3199d5`，CI 绿）待商品域归属人评审。压测脚本 `--cleanup` 的自动软删即可恢复。
+- ⏳ `v0.4.0` tag 与 GitHub Release 仍待打（冻结日动作，定版提交后执行）。
+- ✅ ~~证据表 2/3/4 的截图需手工补~~ → 12/19 已落图（§四，排版渲染图 4 张，原文见 `work/lbc-evidence`）。
+- ✅ ~~alpha 遗留第 4 条未做~~ → 12/19 已对账归零，并发现/补回属性映射缺口（§二，PR #27）。
