@@ -87,7 +87,7 @@
 
 ## 四、口径落地跟踪（12/19 20:50，翁佳华补）
 
-- **S-1 / S-2**：待赖声雄改 `server/modules/products/router.py` `my_products`（默认只回 `draft / on_sale`，`status` 只收这两个，其余 400 `INVALID_PARAM`）与 `server/modules/favorites/router.py` `list_favorites`（join 后过滤 `Product.status.in_(LISTABLE)`，`total` 按过滤后计，DB 行不删），补单测并提 PR；合入后由廖炳程拉 `develop` 重启后端（前端不用重建），按 `scope-decisions.md` §五 四条验收并在本文件回填结果。
+- **S-1 / S-2**：赖声雄已提 PR #32（3 提交，5 文件），12/19 21:29 合入 `develop`（`ffcf3d3`，CI 前端/后端双绿）。改动：`my_products` 默认只回 `draft / on_sale`，`status` 只收这两个，其余 400 `INVALID_PARAM`；`list_favorites` join 后过滤 `Product.status.in_(("on_sale","reserved"))`，`total` 按过滤后计，favorite 行不删；新增 `server/tests/test_mine_favorites_scope.py` 13 条，并按 S-1 更新 `test_product_remove.py` 1 条断言；`Favorite.id` 补 `BigInteger().with_variant(Integer, "sqlite")`（仅测试库自增，MySQL 仍 BIGINT）。翁佳华本地复跑 `346 passed, 5 warnings in 7.18s`，CI 同提交 `346 passed, 5 warnings in 4.05s`、条数门禁通过 346。**余下**：廖炳程拉 `develop` 重启后端（前端不用重建），按 `scope-decisions.md` §五 四条验收并在本文件回填线上结果。
 - **S-3**：不改；集市 `LISTABLE` 含 `reserved`、详情页显示真实 `status` 写入博客 / 讲稿「已知边界」。
 - **前端**：`MyPublish.vue` / `MyFavorites.vue` 不改；口径已同步廖颖欣，其代码无需变更。
-- **数字同步**：赖声雄补测后单测条数不再是 333（预计 +5~7 条），博客、讲稿、PPT 第 6/7 页、`docs/beta/unit-test.md` 与图 1（`test-01-pytest-333.*`）由翁佳华在 PR 合入后一并换新。
+- **数字同步**：✅ 12/19 21:40 已完成。单测 333 → **346 条 / 15 文件**，CI `ffcf3d3` 实测 `346 passed, 5 warnings in 4.05s`，本地 Windows `346 passed, 5 warnings in 7.18s`。已同步博客（B-01、完成情况、遗留表、5.1 表加 `test_mine_favorites_scope.py`、图 1 与图注）、讲稿（P05、Q4）、PPT（slide2 目录「303→346」、slide5 测试页 346/15/4.05s、slide7 遗留页）、`docs/beta/unit-test.md`，图 1 换为 `docs/beta/img/test-01-pytest-346.png`（原始输出 `test-01-pytest-346.log`；旧 333 图与日志保留）。

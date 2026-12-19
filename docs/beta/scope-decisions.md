@@ -114,3 +114,11 @@
 | 前端不动，口径同步 | 廖颖欣 | 无需改码 |
 | 新 PR 合入后拉 `develop` 重启后端（前端不用重建），按上面 4 条验收并回写投放/验收记录 | 廖炳程 | 12/19 22:30 前 |
 | 单测数字、博客、讲稿、PPT 同步（数字变了就连图 1 一起换） | 翁佳华 | 代码 PR 合入后 |
+
+**进度（12/19 21:40 更新）**
+
+- ✅ **赖声雄**：PR #32「fix(products): S-1/S-2 我的发布与收藏列表口径收窄」12/19 21:29 合入 `develop`（`ffcf3d3`，3 提交 / 5 文件，CI 前端、后端双绿）。实现与上表一致：`my_products` 的 `allowed` 收窄为 `("draft","on_sale")`、默认 `Product.status.in_(allowed)`；`list_favorites` join 后加 `Product.status.in_(LISTABLE)`（`LISTABLE=("on_sale","reserved")`，`total` 按过滤后 `base.count()` 计，favorite 行不删）；新增 `server/tests/test_mine_favorites_scope.py` 13 条（S-1 6 条、S-2 7 条），`test_product_remove.py` 按 S-1 更新 1 条断言；另为测试库给 `Favorite.id` 加 `BigInteger().with_variant(Integer, "sqlite")`（MySQL 仍 BIGINT，无关生产表结构）。**单测 333 → 346 条 / 15 文件**，CI `346 passed, 5 warnings in 4.05s`，本地 Windows `346 passed, 5 warnings in 7.18s`。
+- ✅ **翁佳华（口径回写）**：§三/§四/§五 与 `ui-review-1219.md` 已写完（`c37a075`）。
+- ✅ **翁佳华（数字同步）**：博客、讲稿、PPT（slide2/5/7）、`unit-test.md` 已换 346 条；图 1 换为 `docs/beta/img/test-01-pytest-346.png`（日志 `test-01-pytest-346.log`；旧 333 图保留作历史）。
+- ⏳ **廖炳程**：PR #32 已合入，待拉 `develop` 重启后端（前端不用重建），按上文 4 条验收并把线上结果回填到 `ui-review-1219.md` §四与 `deploy.md` / `1219.md` 投放回执；期限 12/19 22:30 前。
+- ➖ **廖颖欣**：前端 `MyPublish.vue` / `MyFavorites.vue` 确认不改。
