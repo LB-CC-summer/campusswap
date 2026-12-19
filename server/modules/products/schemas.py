@@ -101,6 +101,7 @@ class ProductPatchIn(BaseModel):
     @field_validator("status")
     @classmethod
     def _status(cls, value: str | None) -> str | None:
-        if value is not None and value not in ("draft", "on_sale"):
-            raise ValueError("status 只能是 draft 或 on_sale")
+        # 卖家下架：on_sale → removed（《07》P3，终态）。其余迁移由路由层按白名单拒绝。
+        if value is not None and value not in ("draft", "on_sale", "removed"):
+            raise ValueError("status 只能是 draft、on_sale 或 removed")
         return value
