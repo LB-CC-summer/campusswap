@@ -375,13 +375,15 @@ def my_products(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """我的发布：当前登录用户的全部商品（含 draft / on_sale），按更新时间倒序。"""
-    allowed = ("draft", "on_sale", "reserved", "sold", "removed")
+    """我的发布：只返回当前用户的 draft / on_sale，按更新时间倒序。"""
+    allowed = ("draft", "on_sale")
     query = db.query(Product).filter(Product.seller_id == current_user.id)
     if status:
         if status not in allowed:
             raise BizError(400, "status 参数不合法", "INVALID_PARAM")
         query = query.filter(Product.status == status)
+    else:
+        query = query.filter(Product.status.in_(allowed))
 
     total = query.count()
     rows = (
