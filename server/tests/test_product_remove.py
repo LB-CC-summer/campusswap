@@ -431,15 +431,18 @@ def test_removed_product_detail_still_shows_real_status(env):
     assert anon.json()["data"]["status"] == "removed"
 
 
-def test_removed_product_shows_in_mine_only_under_removed(env):
+def test_removed_product_not_in_mine_and_status_removed_rejected(env):
+    # S-1 口径：我的发布只含 draft / on_sale；removed 不在其中，且 ?status=removed 返回 400
     env.add_product(status="on_sale")
     env.client.patch(
         "/api/products/10", json={"status": "removed"}, headers=env.auth(env.seller_token)
     )
-    for status, expect in (("removed", True), ("on_sale", False)):
-        r = env.client.get(
-            f"/api/products/mine?status={status}", headers=env.auth(env.seller_token)
-        )
-        assert r.status_code == 200
-        ids = [item["id"] for item in r.json()["data"]["items"]]
-        assert (10 in ids) is expect
+    r = env.client.get("/api/products/mine", headers=env.auth(env.seller_token))
+    assert r.status_code == 200
+    assert 10 not in [item["id"] for item in r.json()["data"]["items"]]
+
+    r2 = env.client.get(
+        "/api/products/mine?status=removed", headers=env.auth(env.seller_token)
+    )
+    assert r2.status_code == 400
+    assert r2.json()["bizCode"] == "INVALID_PARAM"
