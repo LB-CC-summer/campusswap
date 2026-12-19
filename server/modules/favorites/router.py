@@ -23,6 +23,9 @@ from modules.products.router import _cover_map, _iso, _money, _seller_brief
 
 router = APIRouter(tags=["favorites"])
 
+# 可收藏/可见的商品状态：在售与已预订（详情页可见）
+LISTABLE = ("on_sale", "reserved")
+
 
 class FavoriteIn(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
@@ -90,7 +93,10 @@ def list_favorites(
     base = (
         db.query(Favorite, Product)
         .join(Product, Product.id == Favorite.product_id)
-        .filter(Favorite.user_id == current_user.id)
+        .filter(
+            Favorite.user_id == current_user.id,
+            Product.status.in_(LISTABLE),
+        )
     )
     total = base.count()
     rows = (
