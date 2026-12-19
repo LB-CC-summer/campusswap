@@ -207,16 +207,6 @@ export const CONDITION_LEVELS: readonly ConditionLevel[] = [
   '有使用痕迹',
 ]
 
-/**
- * 属性键 → 界面 label。
- * 写入一律用英文键，但详情页把键名当标签直出，不映射会显示成 `condition`。
- * 存量数据里的中文键 `成色` 与 `condition_description` 一并认。
- */
-export const attributeLabel: Record<string, string> = {
-  condition: '成色',
-  condition_description: '成色',
-}
-
 /** 定价接口的参照商品，最多 3 条 */
 export interface PricingComparable {
   productId: number
