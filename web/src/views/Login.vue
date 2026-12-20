@@ -22,6 +22,9 @@ const campusStore = useCampusStore()
 
 const mode = ref<'login' | 'register'>('login')
 const submitting = ref(false)
+/** 密码显隐：默认隐藏，点右侧眼睛才显示明文，避免当众输错也不知道 */
+const showPassword = ref(false)
+const showConfirm = ref(false)
 /** 全局错误条（账号密码错、网络失败等），与字段级校验分开 */
 const errorText = ref('')
 /** 注册成功后的提示条，要求用户用刚注册的邮箱登录一次 */
@@ -75,6 +78,8 @@ function switchMode(next: 'login' | 'register') {
   mode.value = next
   errorText.value = ''
   successText.value = ''
+  showPassword.value = false
+  showConfirm.value = false
   Object.keys(touched).forEach((k) => delete touched[k])
   form.confirm = ''
 }
@@ -215,19 +220,40 @@ onMounted(async () => {
             <span v-if="showError('account')" class="f__err">{{ showError('account') }}</span>
           </label>
 
-          <label class="f">
-            <span class="f__label">密码</span>
-            <input
-              v-model="form.password"
-              class="f__input"
-              :class="{ 'is-invalid': showError('password') }"
-              type="password"
-              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-              :placeholder="mode === 'login' ? '请输入密码' : '至少 8 位'"
-              @blur="touched.password = true"
-            />
+          <div class="f">
+            <label class="f__label" for="login-password">密码</label>
+            <div class="pwd">
+              <input
+                id="login-password"
+                v-model="form.password"
+                class="f__input pwd__input"
+                :class="{ 'is-invalid': showError('password') }"
+                :type="showPassword ? 'text' : 'password'"
+                :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+                :placeholder="mode === 'login' ? '请输入密码' : '至少 8 位'"
+                @blur="touched.password = true"
+              />
+              <button
+                type="button"
+                class="pwd__toggle"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-pressed="showPassword"
+                :title="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="showPassword" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3.2" />
+                  <path d="M3.5 3.5l17 17" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3.2" />
+                </svg>
+              </button>
+            </div>
             <span v-if="showError('password')" class="f__err">{{ showError('password') }}</span>
-          </label>
+          </div>
 
           <template v-if="mode === 'register'">
             <label class="f">
@@ -268,19 +294,40 @@ onMounted(async () => {
               </span>
             </label>
 
-            <label class="f">
-              <span class="f__label">确认密码</span>
-              <input
-                v-model="form.confirm"
-                class="f__input"
-                :class="{ 'is-invalid': showError('confirm') }"
-                type="password"
-                autocomplete="new-password"
-                placeholder="再输一遍密码"
-                @blur="touched.confirm = true"
-              />
+            <div class="f">
+              <label class="f__label" for="login-confirm">确认密码</label>
+              <div class="pwd">
+                <input
+                  id="login-confirm"
+                  v-model="form.confirm"
+                  class="f__input pwd__input"
+                  :class="{ 'is-invalid': showError('confirm') }"
+                  :type="showConfirm ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="再输一遍密码"
+                  @blur="touched.confirm = true"
+                />
+                <button
+                  type="button"
+                  class="pwd__toggle"
+                  :aria-label="showConfirm ? '隐藏密码' : '显示密码'"
+                  :aria-pressed="showConfirm"
+                  :title="showConfirm ? '隐藏密码' : '显示密码'"
+                  @click="showConfirm = !showConfirm"
+                >
+                  <svg v-if="showConfirm" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3.2" />
+                    <path d="M3.5 3.5l17 17" />
+                  </svg>
+                  <svg v-else viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3.2" />
+                  </svg>
+                </button>
+              </div>
               <span v-if="showError('confirm')" class="f__err">{{ showError('confirm') }}</span>
-            </label>
+            </div>
           </template>
 
           <p v-if="errorText" class="login__error" role="alert">{{ errorText }}</p>
@@ -419,6 +466,44 @@ onMounted(async () => {
   color: var(--color-text-1);
   font-size: var(--font-size-base);
   font-family: inherit;
+}
+
+/* 密码框右侧的眼睛按钮：只切换明文/圆点，不改变校验与提交字段 */
+.pwd {
+  position: relative;
+  display: flex;
+}
+
+.pwd__input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 42px;
+}
+
+.pwd__toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+
+.pwd__toggle:hover {
+  color: var(--color-text-1);
+}
+
+.pwd__toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .f__input::placeholder {
