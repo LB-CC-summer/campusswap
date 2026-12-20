@@ -198,7 +198,10 @@ export function getMyProducts(
 ): Promise<Paged<ProductListItem>> {
   if (USE_MOCK) {
     if (!getToken()) return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '未登录'))
-    const rows = mockProducts.filter((p) => p.isOwner)
+    // S-1：与线上一致，只返回草稿与在售（下架后不再出现）
+    const rows = mockProducts.filter(
+      (p) => p.isOwner && (p.status === 'draft' || p.status === 'on_sale'),
+    )
     const page = query.page ?? 1
     const pageSize = query.pageSize ?? 20
     const start = (page - 1) * pageSize
@@ -212,6 +215,29 @@ export function getMyProducts(
   return request<unknown>({ url: '/products/mine', method: 'GET', params: query }).then((raw) =>
     toPaged<ProductListItem>(raw),
   )
+}
+
+/**
+ * 下架商品：`PATCH /products/{id}` 传 `{ status: 'removed' }`。
+ * 后端仅允许卖家本人、仅在售（`on_sale`）商品下架，且 `removed` 不可逆（PR #26 分支）。
+ * 下架后 `GET /products/mine` 不再返回它（S-1 只回 draft / on_sale）。
+ */
+export function delistProduct(productId: number): Promise<void> {
+  if (USE_MOCK) {
+    if (!getToken()) return Promise.reject(new ApiError(ApiCode.UNAUTHORIZED, '未登录'))
+    const found = mockProducts.find((p) => p.id === productId)
+    if (!found) return Promise.reject(new ApiError(ApiCode.NOT_FOUND, '商品不存在'))
+    if (!found.isOwner) return Promise.reject(new ApiError(ApiCode.FORBIDDEN, '无权修改他人发布的商品'))
+    if (found.status !== 'on_sale')
+      return Promise.reject(new ApiError(ApiCode.CONFLICT, '只有在售商品可以下架'))
+    found.status = 'removed'
+    return delay(undefined, 300)
+  }
+  return request<unknown>({
+    url: `/products/${productId}`,
+    method: 'PATCH',
+    data: { status: 'removed' },
+  }).then(() => undefined)
 }
 
 export function getProduct(id: number): Promise<ProductDetail> {
